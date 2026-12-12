@@ -76,6 +76,37 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
 .srow{max-width:640px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .sticky b{color:#fff;font-size:15px;display:block}
 .sticky small{color:var(--muted);font-size:12.5px}
+
+/* live-demo animation */
+.anim-card{position:relative;overflow:hidden}
+.anim-card .scan{position:absolute;left:0;right:0;height:52px;top:-60px;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(0,229,113,.09),transparent);border-bottom:1px solid rgba(0,229,113,.35);animation:sa-scan 8s ease-in-out infinite}
+@keyframes sa-scan{0%{top:-60px}55%{top:-60px}72%{top:105%}100%{top:105%}}
+.anim-row{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line2);border-radius:14px;background:var(--card2);padding:12px 14px;margin-bottom:10px}
+.anim-row .t{font-size:14.5px;color:#cfd6dc;font-weight:600}
+.anim-row .o{font-family:var(--mono);font-size:15px;color:#e8eef3;display:flex;gap:14px}
+.anim-row .o b{font-weight:700}
+.anim-row .flip{position:relative;display:inline-block;min-width:44px;text-align:right}
+.anim-row .flip .a,.anim-row .flip .b{position:absolute;right:0;top:0}
+.anim-row .flip .a{animation:sa-flipa 8s linear infinite}
+.anim-row .flip .b{animation:sa-flipb 8s linear infinite;color:var(--amber)}
+@keyframes sa-flipa{0%,20%{opacity:1}24%,44%{opacity:0}48%,100%{opacity:1}}
+@keyframes sa-flipb{0%,20%{opacity:0}24%,44%{opacity:1}48%,100%{opacity:0}}
+.anim-pick{border:1px solid var(--line2);border-radius:14px;background:var(--card2);padding:14px;margin-bottom:12px;animation:sa-pick 8s ease infinite}
+@keyframes sa-pick{0%,58%{border-color:var(--line2);background:var(--card2);box-shadow:none}66%,92%{border-color:rgba(0,229,113,.7);background:var(--green-soft);box-shadow:0 0 26px rgba(0,229,113,.22)}100%{border-color:var(--line2);background:var(--card2);box-shadow:none}}
+.anim-pick .pk{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.anim-pick .t{font-size:15px;color:#e8eef3;font-weight:700}
+.anim-pick .sel{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--green);font-weight:700}
+.anim-badge{position:relative;min-width:150px;text-align:right}
+.anim-badge .s1,.anim-badge .s2{position:absolute;right:0;top:0;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;font-weight:700;border-radius:999px;padding:6px 12px}
+.anim-badge .s1{background:var(--amber-soft);color:var(--amber);border:1px solid rgba(240,169,46,.5);animation:sa-b1 8s linear infinite}
+.anim-badge .s2{background:var(--green);color:#04120a;animation:sa-b2 8s linear infinite}
+@keyframes sa-b1{0%,55%{opacity:1}60%,94%{opacity:0}100%{opacity:1}}
+@keyframes sa-b2{0%,55%{opacity:0}60%,94%{opacity:1}100%{opacity:0}}
+.anim-bar{height:8px;border-radius:999px;background:#131a21;overflow:hidden;border:1px solid var(--line2)}
+.anim-bar i{display:block;height:100%;background:linear-gradient(90deg,#00b35a,var(--green));border-radius:999px;width:0;animation:sa-bar 8s ease infinite}
+@keyframes sa-bar{0%,58%{width:0}78%,92%{width:78%}100%{width:0}}
+.anim-meta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--muted);margin-top:8px}
+@media (prefers-reduced-motion: reduce){.anim-card .scan,.anim-row .flip .a,.anim-row .flip .b,.anim-pick,.anim-badge .s1,.anim-badge .s2,.anim-bar i{animation:none}.anim-row .flip .b,.anim-badge .s1{opacity:0}.anim-badge .s2{opacity:1}.anim-bar i{width:78%}.anim-pick{border-color:rgba(0,229,113,.7);background:var(--green-soft)}}
 </style>
 </head>
 <body>
@@ -100,6 +131,34 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
       <span class="chip"><b>Free</b> to open</span>
       <span class="chip">Public research record</span>
       <span class="chip">18+ · Bet responsibly</span>
+    </div>
+  </section>
+
+  <section id="motion">
+    <p class="sec">HOW IT WORKS · IN MOTION</p>
+    <div class="card anim-card">
+      <div class="scan"></div>
+      <div class="chead">
+        <span class="lbl">VALUE ENGINE · SCANNING 1XBET PRICES</span>
+        <span class="anim-badge"><span class="s1">SCANNING…</span><span class="s2">MODEL SPEAKS</span></span>
+      </div>
+      <div class="anim-row">
+        <span class="t">Arsenal vs Aston Villa</span>
+        <span class="o"><span class="flip"><span class="a">1.72</span><span class="b">1.78</span></span><b>3.60</b><b>4.90</b></span>
+      </div>
+      <div class="anim-row">
+        <span class="t">Inter Milan vs Napoli</span>
+        <span class="o"><span class="flip"><span class="a">2.10</span><span class="b">2.24</span></span><b>3.30</b><b>3.45</b></span>
+      </div>
+      <div class="anim-pick">
+        <div class="pk">
+          <span class="t">Price paying more than the numbers say</span>
+          <span class="sel">VALUE FOUND</span>
+        </div>
+        <div class="anim-bar"><i></i></div>
+        <div class="anim-meta"><span>MODEL FAIR 1.62</span><span>PRICE 2.24</span><span>EDGE +38%</span></div>
+      </div>
+      <p class="fine">A model pick is not a guaranteed outcome. Prices move; stake responsibly.</p>
     </div>
   </section>
 
