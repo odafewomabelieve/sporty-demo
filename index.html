@@ -80,6 +80,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
 /* live-demo animation */
 .anim-card{position:relative;overflow:hidden}
 .hero-vid{display:block;width:100%;border-radius:14px;aspect-ratio:16/9;object-fit:cover;background:#04070c}
+.vid-sound{position:absolute;top:14px;right:14px;z-index:2;background:rgba(4,7,12,.72);color:#eafff4;border:1px solid rgba(0,229,113,.45);border-radius:999px;padding:9px 15px;font-size:12.5px;cursor:pointer;backdrop-filter:blur(4px)}
 .anim-card .scan{position:absolute;left:0;right:0;height:52px;top:-60px;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(0,229,113,.09),transparent);border-bottom:1px solid rgba(0,229,113,.35);animation:sa-scan 8s ease-in-out infinite}
 @keyframes sa-scan{0%{top:-60px}55%{top:-60px}72%{top:105%}100%{top:105%}}
 .anim-row{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line2);border-radius:14px;background:var(--card2);padding:12px 14px;margin-bottom:10px}
@@ -123,7 +124,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
 
 <main class="wrap">
   <section class="hero">
-    <p>Most punters guess every day. <b class="lead">SportyAnalytics measures.</b> We scan <b>1xBet prices</b> against our statistical model, and we only speak when the price is paying more than the numbers say it should. No edge? We stay silent. That discipline is the product.</p>
+    <p>Most punters guess every day. <b class="lead">SportyAnalytics measures.</b> We scan <b>live prices</b> against our statistical model, and we only speak when the price is paying more than the numbers say it should. No edge? We stay silent. That discipline is the product.</p>
     <div class="ctas">
       <a class="btn btn-green" href="board.html">Open the Live App →</a>
       <a class="btn btn-ghost" href="#example">See a live example</a>
@@ -139,6 +140,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
     <p class="sec">HOW IT WORKS · IN MOTION</p>
     <div class="card anim-card">
       <video class="hero-vid" autoplay muted loop playsinline preload="metadata" poster="landing-poster.jpg" src="landing-loop.mp4" title="How SportyAnalytics works, in motion"></video>
+      <button class="vid-sound" id="vidSound" type="button" aria-label="Turn sound on">&#128263; Tap for sound</button>
       <p class="fine">A model pick is not a guaranteed outcome. Prices move; stake responsibly.</p>
     </section>
 
@@ -184,5 +186,17 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
     <a class="btn btn-green btn-sm" href="board.html">Open App →</a>
   </div>
 </div>
+<script>
+(function(){
+  var v=document.querySelector('.hero-vid'), b=document.getElementById('vidSound');
+  if(!v||!b) return;
+  v.muted=true;
+  b.addEventListener('click',function(){
+    v.muted=!v.muted;
+    b.innerHTML=v.muted?'&#128263; Tap for sound':'&#128266; Sound on';
+    if(!v.muted){var p=v.play(); if(p&&p.catch)p.catch(function(){});}
+  });
+})();
+</script>
 </body>
 </html>
