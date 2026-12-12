@@ -307,7 +307,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function shareModal(){
  const daily=state.shareId==='__daily_results__',today=state.shareId==='__today_fixtures__',history=state.shareId==='__history_results__',multi=daily||today||history;const event=multi?null:state.data?.events.find(x=>x.id===state.shareId);if(!event&&!multi)return '';
  const title=daily?'DAILY RESULTS':today?'TODAY’S FIXTURES':history?'ALL SAVED HISTORY':'MATCH CARD',subtitle=daily?('All saved forecasts · '+state.results?.yesterday):today?('All saved fixtures · '+state.todayShareDate):history?('All saved matches and versions · '+(state.results?.matches?.length||0)+' fixtures'):(event.home_team+' vs '+event.away_team);
- return `<div class="share-overlay" role="presentation"><section class="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title"><div class="row"><div><div class="label green">${esc(title)}</div><h2 id="share-title" style="margin:4px 0;font-size:18px">Share as an image</h2></div><button class="btn secondary share-close" data-action="share-close" aria-label="Close share dialog">×</button></div><p class="small muted">${esc(subtitle)}</p>${multi?'<div class="share-preview-scroll"><img id="share-preview" class="share-preview daily-preview" alt="Preview of the generated share image"></div><div class="small muted">Scroll the preview to see every fixture.</div>':'<img id="share-preview" class="share-preview" alt="Preview of the generated share image">'}<div class="share-actions"><button class="btn" data-action="share-native">Share image</button><button class="btn secondary" data-action="share-download">Download PNG</button></div><div class="share-actions"><button class="btn secondary" data-action="share-platform" data-value="whatsapp">WhatsApp</button><button class="btn secondary" data-action="share-platform" data-value="x">X</button><button class="btn secondary" data-action="share-platform" data-value="facebook">Facebook</button></div><div class="footnote">On supported phones, “Share image” opens the share sheet so you can choose WhatsApp, X or Facebook with the image attached. Web shortcuts request a download and open the platform; attach the PNG manually. On iPhone, Download can open the share sheet: choose Save Image or Save to Files.</div>${state.shareNote?`<div class="share-note" role="status">${esc(state.shareNote)}</div>`:''}${saveHelp(daily?'daily:'+state.results?.yesterday:today?'today:'+state.todayShareDate:history?'history':'match:'+event.id)}</section></div>`;
+ return `<div class="share-overlay" role="presentation"><section class="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title"><div class="row"><div><div class="label green">${esc(title)}</div><h2 id="share-title" style="margin:4px 0;font-size:18px">Share as an image</h2></div><button class="btn secondary share-close" data-action="share-close" aria-label="Close share dialog">×</button></div><p class="small muted">${esc(subtitle)}</p>${multi?'<div class="share-preview-scroll"><img id="share-preview" class="share-preview daily-preview" alt="Preview of the generated share image"></div><div class="small muted">Scroll the preview to see every fixture.</div>':'<img id="share-preview" class="share-preview" alt="Preview of the generated share image">'}<div class="share-actions"><button class="btn" data-action="share-native">Share image</button><button class="btn secondary" data-action="share-download">Download PNG</button></div><div class="share-actions"><button class="btn secondary" data-action="share-platform" data-value="whatsapp">WhatsApp</button><button class="btn secondary" data-action="share-platform" data-value="x">X</button><button class="btn secondary" data-action="share-platform" data-value="facebook">Facebook</button></div><div class="footnote">On a phone, every share button here opens the phone's share sheet with the image attached: pick WhatsApp, X or Facebook and the image itself goes with it, not a link. On a computer it downloads the PNG and opens the platform; attach the image manually.</div>${state.shareNote?`<div class="share-note" role="status">${esc(state.shareNote)}</div>`:''}${saveHelp(daily?'daily:'+state.results?.yesterday:today?'today:'+state.todayShareDate:history?'history':'match:'+event.id)}</section></div>`;
 }
 function shareCanvas(event){
  const picks=visiblePicks(event),forecasts=visibleForecasts(event),isPick=picks.length>0;
@@ -542,6 +542,9 @@ async function handleTodayShare(action,platform){
   return;
  }
  if(action==='share-platform'){
+  try{const file=imageFileNamed(url,filename),payload={files:[file],title:'Sporty Analytics fixtures',text:'Fixtures and forecasts for '+day+' · Sporty Analytics'};
+   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share(payload);return}
+  }catch(e){if(e?.name==='AbortError')return}
   try{downloadNamed(url,filename,context)}catch(e){state.shareNote='Your browser blocked the download; use the image preview to save it.';render();return}
   const link=new URL(location.href);link.searchParams.delete('match');link.searchParams.delete('resultsDate');link.searchParams.delete('resultsScope');link.searchParams.set('fixturesDate',day);
   const txt='Fixtures and forecasts for '+day+' · Sporty Analytics';
@@ -662,6 +665,9 @@ async function handleHistoryShare(action,platform){
   }catch(e){if(e?.name!=='AbortError')await saveImage(url,filename,context)}return;
  }
  if(action==='share-platform'){
+  try{const file=imageFileNamed(url,filename),payload={files:[file],title:'Sporty Analytics saved history',text:'All saved forecast results · Sporty Analytics'};
+   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share(payload);return}
+  }catch(e){if(e?.name==='AbortError')return}
   try{downloadNamed(url,filename,context)}catch(e){state.shareNote='Your browser blocked the download; use the preview to save it.';render();return}
   const link=new URL(location.href);link.searchParams.delete('match');link.searchParams.delete('fixturesDate');link.searchParams.delete('resultsDate');link.searchParams.set('resultsScope','all');
   const txt='All saved forecast results · Sporty Analytics';
@@ -732,6 +738,9 @@ async function handleDailyShare(action,platform){
   return;
  }
  if(action==='share-platform'){
+  try{const file=imageFileNamed(url,filename),payload={files:[file],title:'Sporty Analytics results',text:'Forecast results for '+state.results.yesterday+' · Sporty Analytics'};
+   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share(payload);return}
+  }catch(e){if(e?.name==='AbortError')return}
   try{downloadNamed(url,filename,'daily:'+state.results.yesterday)}catch(e){state.shareNote='Your browser blocked the download; use the image preview to save it.';render();return}
   const link=new URL(location.href);link.searchParams.delete('match');link.searchParams.delete('fixturesDate');link.searchParams.delete('resultsScope');link.searchParams.set('resultsDate',state.results.yesterday);
   const txt='Forecast results for '+state.results.yesterday+' · Sporty Analytics';
@@ -761,6 +770,9 @@ async function handleShare(action,eventId,platform){
   return;
  }
  if(action==='share-platform'){
+  try{const file=imageFileNamed(url,shareName(event)),payload={files:[file],title:'Sporty Analytics',text:event.home_team+' vs '+event.away_team+' · Match forecast'};
+   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share(payload);return}
+  }catch(e){if(e?.name==='AbortError')return}
   try{downloadNamed(url,shareName(event),'match:'+event.id)}catch(e){state.shareNote='Your browser blocked the download; use the image preview to save it.';render();return}
   const matchLink=new URL(location.href);matchLink.searchParams.delete('resultsDate');matchLink.searchParams.delete('fixturesDate');matchLink.searchParams.delete('resultsScope');matchLink.searchParams.set('match',event.id);
   const link=matchLink.toString(),txt=event.home_team+' vs '+event.away_team+' · Sporty Analytics match forecast';
