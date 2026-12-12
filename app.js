@@ -53,7 +53,7 @@ function dayMatch(e){
  if(state.day==='weekend'){const dow=new Date(eventDay+'T00:00:00Z').getUTCDay();return dow===0||dow===6}
  return true;
 }
-function header(){return `<header class="head"><div><div class="brand">Sporty<span class="green">Analytics</span></div><div class="status"><span class="dot"></span> FIXTURES, ODDS & SCORES</div></div><div class="topright small mono muted">${esc(dateTime(Date.now()/1000))}<br><span class="gold">Lagos time · UK odds</span><br><a href="/admin" style="color:#76e9a9">Admin panel</a></div></header>`}
+function header(){return `<header class="head"><div><div class="brand">Sporty<span class="green">Analytics</span></div><div class="status"><span class="dot"></span> FIXTURES, ODDS & SCORES</div></div><div class="topright small mono muted">${esc(dateTime(Date.now()/1000))}<br><span class="gold">Lagos time · UK odds</span><br><a href="${API_BASE}/admin" style="color:#76e9a9">Admin panel</a></div></header>`}
 function dataBanner(){
  if(!state.data)return `<div class="banner ${state.error?'warn':''}">${state.error?esc(state.error):'<span class="spinner"></span> Loading saved fixtures, odds and scores…'}</div>`;
  const leagues=state.data.leagues, oddsTimes=leagues.filter(l=>l.fetchedAt).map(l=>l.fetchedAt), football=state.data.football||{};
