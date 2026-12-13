@@ -130,7 +130,7 @@ function visiblePicks(e,p=e.prediction){
  });
 }
 function pickRows(picks){
- return picks.map(x=>`<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(tierLabel(x.tier))}</span></div><div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Value <b>+${(x.edge*100).toFixed(1)}%</b></span><span>Confidence <b>${(x.confidence*100).toFixed(1)}%</b></span></div>${(x.factors&&x.factors.length)?`<div class="footnote">Why: ${esc(x.factors.join(' · '))}</div>`:''}<div class="footnote">${esc(x.bookmaker)} · Odds checked ${esc(dateTime(x.odds_timestamp))}</div></div>`).join('');
+ return picks.map(x=>`<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(tierLabel(x.tier))}</span></div><div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Value <b>+${(x.edge*100).toFixed(1)}%</b></span><span>Confidence <b>${(x.confidence*100).toFixed(1)}%</b></span></div><div class="footnote">${esc(x.bookmaker)} · Odds checked ${esc(dateTime(x.odds_timestamp))}</div></div>`).join('');
 }
 function visibleForecasts(e,p=e.prediction){
  if(!Array.isArray(p?.forecasts)||kickedOff(e)||matchStatus(e)!=='upcoming')return [];
@@ -157,7 +157,7 @@ function requestedMarketRows(e){
 }
 function predictionCard(e,p=e.prediction){
  const picks=visiblePicks(e,p),forecasts=visibleForecasts(e,p);
- return `<div class="prediction-box"><div class="prediction-heading"><span>${picks.length?'BEST 5 OPTIONS':'PREDICTIONS'}</span><span class="small muted">${picks.length?(p.options_analyzed?`${p.options_analyzed} options analyzed · best ${picks.length} shown`:`${picks.length} ranked picks`):'No pick yet'}</span></div>${picks.length?pickRows(picks):'<div class="prediction-empty">No pick for this match yet.</div>'}${forecastRows(forecasts)}${requestedMarketRows(e)}</div>`;
+ return `<div class="prediction-box"><div class="prediction-heading"><span>PREDICTIONS</span><span class="small muted">${picks.length?`${picks.length} ${picks.length===1?'pick':'picks'}`:'No pick yet'}</span></div>${picks.length?pickRows(picks):'<div class="prediction-empty">No pick for this match yet.</div>'}${forecastRows(forecasts)}${requestedMarketRows(e)}</div>`;
 }
 function predictionSection(e,p){
  const picks=visiblePicks(e,p),forecasts=visibleForecasts(e,p);
