@@ -4,7 +4,7 @@ const STATIC_RESULTS = {"today":"2026-12-12","yesterday":"2026-12-11","matches":
 const STATIC_RESEARCH = {"backtest":{"first_test_date":"static demo","last_test_date":"static demo","market":{}},"live":{"published":0,"markets":{}},"coverage":{"note":"Static demo snapshot: market coverage needs the live backend.","groups":[]},"forecast_backtest":{}};
 var staticRendered = false;
 'use strict';
-const state = {tab:'board', day:'today', league:'all', phase:'all', data:null, error:null, slip:[], stake:1000, openDetails:{}, openHistory:{}, details:{}, detailLoading:{}, research:null, results:null, resultsError:null, resultsFilter:'today', resultsShareNote:'', historyShareNote:'', todayShareNote:'', todayShareDate:null, saveFallback:null, shareId:null, shareNote:''};
+const state = {dataVer:0,tab:'board', day:'today', league:'all', phase:'all', data:null, error:null, slip:[], stake:1000, openDetails:{}, openHistory:{}, details:{}, detailLoading:{}, research:null, results:null, resultsError:null, resultsFilter:'today', resultsShareNote:'', historyShareNote:'', todayShareNote:'', todayShareDate:null, saveFallback:null, shareId:null, shareNote:''};
 const app=document.querySelector('#app'), nav=document.querySelector('#nav');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const price=n=>Number(n).toFixed(2);
@@ -16,7 +16,8 @@ const dateTime=s=>s?new Date(typeof s==='number'?s*1000:s).toLocaleString(undefi
 const kickedOff=e=>Date.parse(e.commence_time)<=Date.now();
 const PLAYED_AFTER_MS = 9000000; // 2.5h past kickoff with no live data counts as played
 const longPast = e => kickedOff(e) && Date.now() - Date.parse(e.commence_time) > PLAYED_AFTER_MS;
-function matchStatus(e){
+function matchStatus(e){const nowMs=Date.now();if(e._ms&&nowMs-e._msT<60000)return e._ms;const st=matchStatusCalc(e);e._ms=st;e._msT=nowMs;return st}
+function matchStatusCalc(e){
  const s=e.scoreData, code=s?.statusCode;
  if(s?.completed===true)return 'finished';
  if(code){
@@ -49,9 +50,13 @@ function options(e){
   const market=book.markets.find(m=>m.key==='h2h');
   return [e.home_team,'Draw',e.away_team].map(n=>market.outcomes.find(o=>o.name===n)).filter(o=>o&&Number.isFinite(Number(o.price))&&Number(o.price)>1).map(o=>({name:o.name,price:Number(o.price),book:book.title,updated:market.last_update||book.last_update}));
 }
-const lagosDate=value=>{const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(date):''};
+const __lagosFmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}),__lagosMemo=new Map();
+const lagosDate=value=>{const date=new Date(value);if(!Number.isFinite(date.getTime()))return '';const k=Math.floor(date.getTime()/1000);let out=__lagosMemo.get(k);if(out===undefined){out=__lagosFmt.format(date);if(__lagosMemo.size>5000)__lagosMemo.clear();__lagosMemo.set(k,out)}return out};
+let __todayDay='',__todayAt=0;
 function dayMatch(e){
- const eventDay=lagosDate(e.commence_time), today=lagosDate(Date.now());
+ const eventDay=lagosDate(e.commence_time);
+ const nowMs=Date.now();if(nowMs-__todayAt>60000){__todayDay=lagosDate(nowMs);__todayAt=nowMs}
+ const today=__todayDay;
  if(state.day==='today')return eventDay===today;
  if(state.day.startsWith('date:'))return eventDay===state.day.slice(5);
  if(state.day==='tomorrow'){const d=new Date(today+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1);return eventDay===d.toISOString().slice(0,10)}
@@ -192,17 +197,23 @@ function card(e){
  const movement=(e.oddsMovement||[]).filter(x=>x.bookmaker===opts[0]?.book).slice(0,3).map(x=>`${esc(x.name)} ${price(x.previous)} → ${price(x.current)}`).join(' · ');
  return `<article class="card" data-event-card="${esc(e.id)}"><div class="card-top small"><span class="badge mono">${esc(e.leagueName)}</span><span class="muted mono">${esc(when)}</span></div><div class="small ${status==='finished'?'muted':'gold'}" style="margin-top:10px">${esc(statusText(e))}</div><div class="teams"><div class="team">${esc(e.home_team)}</div><span class="${score?'gold mono':'vs'}">${score?esc(score):'VS'}</span><div class="team">${esc(e.away_team)}</div></div><div class="odds-box"><div class="odds-head"><span class="label gold">Match winner · 1X2</span><span class="small muted">${opts.length?esc(opts[0].book):'No 1X2 prices'}</span></div><div class="odds-grid">${opts.map(o=>`<button class="odd ${selected?.name===o.name?'selected':''}" data-action="pick" data-event="${esc(e.id)}" data-name="${esc(o.name)}" ${canPick?'':'disabled title="Selections disabled after scheduled kickoff"'}><span class="small muted">${o.name===e.home_team?'Home':o.name===e.away_team?'Away':'Draw'}</span><strong class="mono">${price(o.price)}</strong></button>`).join('')||'<span class="muted small">Odds unavailable</span>'}</div></div>${predictionCard(e)}<div class="footnote">${scoreInfo}<br>${opts.length?'Bookmaker updated: '+esc(dateTime(opts[0]?.updated))+' · '+(e.cacheStale?'Older odds':'Odds updated '+esc(dateTime(e.cacheFetchedAt))):'No 1X2 prices stored for this fixture yet.'}<br>${movement?'Saved price movement: '+movement+'<br>':''}${opts.length&&staleQuote(opts[0].updated)?'<span class="gold">Price is over an hour old. Double-check the bookmaker before you bet.</span><br>':''}${!opts.length?'No 1X2 prices available right now.':canPick?'Choose an outcome to add it to your slip.':'Odds may no longer be available after kickoff.'}</div><button class="btn secondary" style="margin-top:12px" data-action="details" data-fixture="${esc(e.id)}" data-lookup="${e.footballId?'fb-'+e.footballId:esc(e.id)}">${state.openDetails[e.id]?'Hide match data':'Match data & more odds'}</button> <button class="btn" style="margin-top:12px" data-action="share-open" data-event="${esc(e.id)}">Share image</button>${state.openDetails[e.id]?renderDetails(e):''}</article>`;
 }
-function board(){
+let boardMemo={},boardMemoKeys=[];
+function boardSig(){const open=Object.entries(state.openDetails).filter(([,v])=>v).map(([k])=>k+(state.details[k]?'+'+(state.detailLoading[k]?'l':''):'-')).sort().join(',');const slip=state.slip.map(s=>s.eventId+'='+s.name).join(',');return [state.day,state.league,state.phase,state.boardLimit||80,open,slip,state.dataVer||0,state.todayShareNote||''].join('|')}
+function board(){const sig=boardSig();let html=boardMemo[sig];if(html)return html;html=boardCalc();boardMemo[sig]=html;boardMemoKeys.push(sig);if(boardMemoKeys.length>6)delete boardMemo[boardMemoKeys.shift()];return html}
+function boardCalc(){
  const data=state.data, events=data?.events||[];
  const visible=events.filter(e=>!['finished','played'].includes(matchStatus(e))&&dayMatch(e)&&(state.league==='all'||e.sport_key===state.league)&&(state.phase==='all'||matchStatus(e)===state.phase)).sort((a,b)=>{const order={inplay:0,upcoming:1,unknown:2,played:3,finished:4};const diff=order[matchStatus(a)]-order[matchStatus(b)];if(diff)return diff;const dt=new Date(a.commence_time)-new Date(b.commence_time);return matchStatus(a)==='finished'?-dt:dt});
+ const boardLimit=state.boardLimit||80,shown=visible.slice(0,boardLimit),moreLeft=visible.length-shown.length;
  const days=[['all','All dates'],['today','Today'],['tomorrow','Tomorrow'],['weekend','Weekend']];
  if(state.day.startsWith('date:'))days.push([state.day,'Shared date · '+state.day.slice(5)]);
  const todayList=todayFixtures(data),today=lagosDate(Date.now());
  const leagues=[['all','All leagues'],...(data?.leagues||[]).map(l=>[l.key,l.name])];
- const phases=[['all','All fixtures'],['upcoming','Upcoming'],['inplay','In play at update'],['unknown','Status unknown'],['played','Played (est.)']];
- return header()+dataBanner()+`<div class="chips">${days.map(([v,n])=>`<button class="chip ${state.day===v?'active':''}" data-action="day" data-value="${v}">${n}</button>`).join('')}</div><div class="chips">${leagues.map(([v,n])=>`<button class="chip ${state.league===v?'active':''}" data-action="league" data-value="${esc(v)}">${esc(n)}</button>`).join('')}</div><div class="chips">${phases.map(([v,n])=>`<button class="chip ${state.phase===v?'active':''}" data-action="phase" data-value="${v}">${n}</button>`).join('')}</div><div class="card today-share-card"><div class="row"><div><strong>Share today’s fixtures</strong><div class="small muted">${todayList.length} saved fixtures · ${esc(today)} · Lagos time</div></div><div class="share-actions" style="margin-top:0"><button class="btn" data-action="share-today-open" ${todayList.length?'':'disabled'}>Share image</button><button class="btn secondary" data-action="share-today-download" ${todayList.length?'':'disabled'}>Download PNG</button></div></div><div class="footnote">One image for today’s remaining fixtures, regardless of filters. Finished matches are in Results. Forecasts may update; the image is a snapshot.</div>${state.todayShareNote?`<div class="share-note" role="status">${esc(state.todayShareNote)}</div>`:''}${saveHelp('today:'+today)}</div><div class="section"><div><h1>Match <span class="green">Feed</span></h1><p class="small muted">Real fixtures, cached odds and scores</p></div><span class="small mono muted">${visible.length} fixtures</span></div>${visible.length?`<div class="grid">${visible.map(card).join('')}</div>`:`<div class="card notice">${state.data?'No fixtures available for these filters.':'Waiting for fixtures.'}</div>`}<div class="footer">Scores can be delayed; prices are saved snapshots, not live quotes. Times shown in Lagos time (WAT). 18+ · Bet responsibly.</div>`;
+ const phases=[['all','All fixtures'],['upcoming','Upcoming'],['inplay','In play at update'],['played','Played (est.)']];
+ return header()+dataBanner()+`<div class="chips">${days.map(([v,n])=>`<button class="chip ${state.day===v?'active':''}" data-action="day" data-value="${v}">${n}</button>`).join('')}</div><div class="chips">${leagues.map(([v,n])=>`<button class="chip ${state.league===v?'active':''}" data-action="league" data-value="${esc(v)}">${esc(n)}</button>`).join('')}</div><div class="chips">${phases.map(([v,n])=>`<button class="chip ${state.phase===v?'active':''}" data-action="phase" data-value="${v}">${n}</button>`).join('')}</div><div class="card today-share-card"><div class="row"><div><strong>Share today’s fixtures</strong><div class="small muted">${todayList.length} saved fixtures · ${esc(today)} · Lagos time</div></div><div class="share-actions" style="margin-top:0"><button class="btn" data-action="share-today-open" ${todayList.length?'':'disabled'}>Share image</button><button class="btn secondary" data-action="share-today-download" ${todayList.length?'':'disabled'}>Download PNG</button></div></div><div class="footnote">One image for today’s remaining fixtures, regardless of filters. Finished matches are in Results. Forecasts may update; the image is a snapshot.</div>${state.todayShareNote?`<div class="share-note" role="status">${esc(state.todayShareNote)}</div>`:''}${saveHelp('today:'+today)}</div><div class="section"><div><h1>Match <span class="green">Feed</span></h1><p class="small muted">Real fixtures, cached odds and scores</p></div><span class="small mono muted">${visible.length} fixtures</span></div>${shown.length?`<div class="grid">${shown.map(card).join('')}</div>${moreLeft>0?`<div class="chips" style="justify-content:center"><button class="chip" data-action="board-more">Show more · ${moreLeft} left</button></div>`:''}`:`<div class="card notice">${state.data?'No fixtures available for these filters.':'Waiting for fixtures.'}</div>`}<div class="footer">Scores can be delayed; prices are saved snapshots, not live quotes. Times shown in Lagos time (WAT). 18+ · Bet responsibly.</div>`;
 }
-function renderTop(){
+let topMemo={},topMemoKeys=[];
+function renderTop(){const sig=[state.dataVer||0,state.slip.map(s=>s.eventId+'='+s.name).join(',')].join('|');let html=topMemo[sig];if(html)return html;html=renderTopCalc();topMemo[sig]=html;topMemoKeys.push(sig);if(topMemoKeys.length>3)delete topMemo[topMemoKeys.shift()];return html}
+function renderTopCalc(){
  const rows=(state.data?.events||[]).map(e=>({e,picks:visiblePicks(e)})).filter(x=>x.picks.length)
   .sort((a,b)=>b.picks[0].confidence-a.picks[0].confidence||b.picks[0].edge-a.picks[0].edge||Date.parse(a.e.commence_time)-Date.parse(b.e.commence_time)).slice(0,20);
  const content=rows.map(({e,picks},i)=>`<article class="card top-match"><div class="top-match-header"><span class="rankno mono">${String(i+1).padStart(2,'0')}</span><div class="grow"><div class="rank-title">${esc(e.home_team)} vs ${esc(e.away_team)}</div><div class="small muted">${esc(e.leagueName)} · ${esc(dateTime(e.commence_time))} · ${esc(statusText(e))}</div></div></div>${predictionCard(e,{published:true,picks})}<button class="btn" style="margin-top:12px" data-action="share-open" data-event="${esc(e.id)}">Share image</button></article>`).join('');
@@ -334,9 +345,10 @@ if(action==='tab'){state.tab=value;if(value==='results'||value==='record')loadRe
  else if(action==='results-filter')state.resultsFilter=value;
  else if(action==='results-refresh')loadResults();
 else if(action==='results-date'){state.tab='results';state.resultsFilter=value;render();window.scrollTo(0,0)}
- else if(action==='day')state.day=value;
- else if(action==='league')state.league=value;
- else if(action==='phase')state.phase=value;
+ else if(action==='board-more')state.boardLimit=(state.boardLimit||80)+120;
+ else if(action==='day'){state.day=value;state.boardLimit=80}
+ else if(action==='league'){state.league=value;state.boardLimit=80}
+ else if(action==='phase'){state.phase=value;state.boardLimit=80}
  else if(action==='clear')state.slip=[];
  else if(action==='remove')state.slip=state.slip.filter(s=>s.eventId!==eventId);
  else if(action==='remove-weakest'){const r=state.slip.map(s=>({s,p:slipLegProb(s)})).sort((a,b)=>a.p-b.p);if(r.length>1)state.slip=state.slip.filter(x=>x.eventId!==r[0].s.eventId);}
@@ -358,13 +370,13 @@ function schedulePickExpiry(){
   for(const f of visibleForecasts(e)){deadlines.push(f.kickoff_timestamp,f.generatedAt+43200,f.status_timestamp+43200);deadlines.push(['market_consensus','first5_poisson_proxy'].includes(f.forecast_method)?f.quote_snapshot_timestamp+43200:f.results_timestamp+86400);}
  }
  const next=Math.min(...deadlines.filter(t=>t>now));
- if(Number.isFinite(next))expiryTimer=setTimeout(()=>{render();schedulePickExpiry()},Math.max(50,Math.min((next-now)*1000+100,2147483647)));
+ if(Number.isFinite(next))expiryTimer=setTimeout(()=>{state.dataVer=(state.dataVer||0)+1;render();schedulePickExpiry()},Math.max(50,Math.min((next-now)*1000+100,2147483647)));
 }
 async function refreshData(){
  if(refreshing)return;
  refreshing=true;lastChecked=Date.now();
- try{const r=await fetch(API_BASE+'/api/fixtures');if(!r.ok)throw new Error('The fixtures service is unavailable.');state.data=await r.json();state.error=null;schedulePickExpiry();try{localStorage.setItem('sportyFixturesCache',JSON.stringify(state.data))}catch(e){}}
- catch(e){state.error='Could not update the feed. Showing saved data where available.';if(!state.data||!state.data.events||!state.data.events.length)state.data=STATIC_DATA;}
+ try{const r=await fetch(API_BASE+'/api/fixtures');if(!r.ok)throw new Error('The fixtures service is unavailable.');state.data=await r.json();state.error=null;state.dataVer=(state.dataVer||0)+1;schedulePickExpiry()}
+ catch(e){state.error='Could not update the feed. Showing saved data where available.';if(!state.data||!state.data.events||!state.data.events.length)state.data=STATIC_DATA;state.dataVer=(state.dataVer||0)+1;}
  finally{
   refreshing=false;if(!(state.tab==='slip'&&document.activeElement?.id==='stake'))render();
   if(!linkedMatchHandled&&state.data){
@@ -380,7 +392,6 @@ if(sharedResultsDate&&/^\d{4}-\d{2}-\d{2}$/.test(sharedResultsDate)){state.tab='
 if(new URLSearchParams(location.search).get('match')&&!sharedResultsDate&&!sharedResultsAll)state.day='all';
 const sharedFixtureDate=new URLSearchParams(location.search).get('fixturesDate');
 if(sharedFixtureDate&&/^\d{4}-\d{2}-\d{2}$/.test(sharedFixtureDate)&&!sharedResultsDate&&!sharedResultsAll){state.tab='board';state.day='date:'+sharedFixtureDate}
-try{const _fx=localStorage.getItem('sportyFixturesCache');if(_fx&&!state.data){state.data=JSON.parse(_fx);schedulePickExpiry()}}catch(e){}
 render();refreshData();
 // Refreshes read local snapshots only; upstream collection is scheduled server-side.
 // Refreshes read the local server only, not the football provider.
