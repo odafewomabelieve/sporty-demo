@@ -210,9 +210,26 @@ function renderTop(){
  const unpriced=forecasts.map(({e,forecasts})=>`<article class="card top-match"><div class="rank-title">${esc(e.home_team)} vs ${esc(e.away_team)}</div><div class="small muted">${esc(e.leagueName)} · ${esc(dateTime(e.commence_time))}</div>${forecastRows(forecasts)}${requestedMarketRows(e)}<button class="btn" style="margin-top:12px" data-action="share-open" data-event="${esc(e.id)}">Share image</button></article>`).join('');
  return header()+dataBanner()+`<div class="section"><div><h1>Top <span class="green">20 Matches</span></h1><p class="small muted">Matches ranked by the model's confidence</p></div><span class="small mono muted">${rows.length} matches</span></div><div class="stack">${content||'<div class="card notice"><strong>No pick yet.</strong><p>No matches pass the model checks right now.</p></div>'}</div>${unpriced?`<div class="section"><div><h2>Model forecasts</h2><p class="small muted">Extra model estimates beyond the top picks.</p></div></div><div class="stack">${unpriced}</div>`:''}<div class="footer">Prices and data update throughout the day. Higher-risk picks need extra care. 18+ · Play responsibly.</div>`;
 }
+function slipLegProb(s){
+ let prob=null;
+ const e=(state.data?.events||[]).find(x=>x.id===s.eventId);
+ if(e){
+  for(const p of visiblePicks(e)){
+   const label=String(p.market_label||'').toLowerCase();
+   if((label.includes('1x2')||label.includes('winner')||label.includes('match result'))&&p.selection===s.name&&Number.isFinite(p.probability)){prob=p.probability;break}
+  }
+ }
+ if(!Number.isFinite(prob)||prob<=0)prob=1/Math.max(1.01,s.price);
+ return Math.min(.99,Math.max(.02,prob));
+}
 function slip(){
  let total=state.slip.reduce((t,x)=>t*x.price,1);
- return header()+`<div class="section"><div><h1>Smart <span class="gold">Slip</span></h1><p class="small muted">Selections from saved bookmaker prices</p></div><span class="small mono muted">${state.slip.length} selections</span></div><div class="stack">${state.slip.map(s=>`<div class="card row"><div><div class="small muted">${esc(s.match)}</div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.book)} · ${esc(dateTime(s.updated))}</div>${staleQuote(s.updated)?'<div class="small gold">Older price · check the bookmaker</div>':''}</div><div class="row"><b class="gold mono">${price(s.price)}</b><button class="btn secondary danger" data-action="remove" data-event="${esc(s.eventId)}" aria-label="Remove ${esc(s.name)}">×</button></div></div>`).join('')||'<div class="card notice">Your slip is empty. Choose a bookmaker outcome on the Match Feed.</div>'}${state.slip.length?`<div class="card"><div class="row"><span class="small muted">Combined odds</span><b class="mono gold">${price(total)}</b></div><hr class="divider"><label class="row"><span class="small muted">Stake (NGN)</span><input class="stake mono" id="stake" type="number" min="0" step="any" value="${esc(state.stake)}"></label><hr class="divider"><div class="row"><span class="small muted">Potential return</span><b id="return" class="mono green">₦${Math.round(total*state.stake).toLocaleString()}</b></div><div class="footnote">Indicative only. Odds may have changed; accumulator availability and settlement depend on the bookmaker. No bet is placed here.</div><div style="margin-top:14px"><button class="btn secondary danger" data-action="clear">Clear slip</button></div></div>`:''}</div>`;
+ const legs=state.slip.map(s=>({s,prob:slipLegProb(s)}));
+ const ranked=legs.slice().sort((a,b)=>a.prob-b.prob);
+ const weakest=legs.length>=2?ranked[0]:null;
+ const naira=v=>'\u20a6'+Math.round(v).toLocaleString();
+ const saver=legs.length>=2?`<div class="card"><h2 style="font-size:18px;font-weight:800;color:#fff;margin:0 0 8px">Cut-one <span class="gold">saver</span></h2><p class="small muted" style="margin:0 0 12px">One game cut ticket, the whole money go. See the leg wey carry the most risk before you stake.</p><div class="prediction-row"><div class="prediction-name"><strong>Weakest leg: ${esc(weakest.s.match)} · ${esc(weakest.s.name)}</strong><span class="tier">${(weakest.prob*100).toFixed(0)}% chance</span></div><div class="footnote">${weakest.prob>=.5?'The model rate this one pass every other leg, but na still the lowest for the ticket.':'Na this leg dey most likely to cut the ticket.'}</div></div><div class="row" style="margin-top:10px"><span class="small muted">All ${legs.length} legs land</span><b class="mono green">${naira(total*state.stake)}</b></div><div class="row"><span class="small muted">Drop the weak leg, same stake</span><b class="mono gold">${naira(total/weakest.s.price*state.stake)}</b></div><div class="footnote" style="margin-top:8px">If the weak leg cut, the full ticket pays \u20a60. Same stake on the other ${legs.length-1} leg${legs.length-1===1?'':'s'} pays ${naira(total/weakest.s.price*state.stake)} at combined odds ${price(total/weakest.s.price)}.</div><div style="margin-top:12px">${legs.map(l=>`<div class="row"><span class="small muted">${esc(l.s.name)} · ${(l.prob*100).toFixed(0)}%</span><span class="small mono muted">drop am \u2192 ${naira(total/l.s.price*state.stake)}</span></div>`).join('')}</div><div style="margin-top:12px"><button class="btn" data-action="remove-weakest">Remove the weak leg</button></div><div class="footnote">Model estimates and saved bookmaker prices, indicative only. Odds may have changed; settlement depends on the bookmaker. No bet is placed here.</div></div>`:'';
+ return header()+`<div class="section"><div><h1>Smart <span class="gold">Slip</span></h1><p class="small muted">Selections from saved bookmaker prices</p></div><span class="small mono muted">${state.slip.length} selections</span></div><div class="stack">${state.slip.map(s=>`<div class="card row"><div><div class="small muted">${esc(s.match)}</div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.book)} · ${esc(dateTime(s.updated))}</div>${staleQuote(s.updated)?'<div class="small gold">Older price · check the bookmaker</div>':''}</div><div class="row"><b class="gold mono">${price(s.price)}</b><button class="btn secondary danger" data-action="remove" data-event="${esc(s.eventId)}" aria-label="Remove ${esc(s.name)}">×</button></div></div>`).join('')||'<div class="card notice">Your slip is empty. Choose a bookmaker outcome on the Match Feed.</div>'}${state.slip.length?`<div class="card"><div class="row"><span class="small muted">Combined odds</span><b class="mono gold">${price(total)}</b></div><hr class="divider"><label class="row"><span class="small muted">Stake (NGN)</span><input class="stake mono" id="stake" type="number" min="0" step="any" value="${esc(state.stake)}"></label><hr class="divider"><div class="row"><span class="small muted">Potential return</span><b id="return" class="mono green">₦${Math.round(total*state.stake).toLocaleString()}</b></div><div class="footnote">Indicative only. Odds may have changed; accumulator availability and settlement depend on the bookmaker. No bet is placed here.</div><div style="margin-top:14px"><button class="btn secondary danger" data-action="clear">Clear slip</button></div></div>`:''}${saver}</div>`;
 }
 function renderResults(){
  const data=state.results;
@@ -322,6 +339,7 @@ else if(action==='results-date'){state.tab='results';state.resultsFilter=value;r
  else if(action==='phase')state.phase=value;
  else if(action==='clear')state.slip=[];
  else if(action==='remove')state.slip=state.slip.filter(s=>s.eventId!==eventId);
+ else if(action==='remove-weakest'){const r=state.slip.map(s=>({s,p:slipLegProb(s)})).sort((a,b)=>a.p-b.p);if(r.length>1)state.slip=state.slip.filter(x=>x.eventId!==r[0].s.eventId);}
  else if(action==='pick'){
   const event=state.data?.events.find(x=>x.id===eventId), opt=event&&options(event).find(x=>x.name===name); if(!event||!opt||kickedOff(event)||matchStatus(event)!=='upcoming')return;
   const existing=state.slip.find(s=>s.eventId===eventId);
@@ -330,6 +348,7 @@ else if(action==='results-date'){state.tab='results';state.resultsFilter=value;r
  }
  render();
 });
+document.addEventListener('change',e=>{if(e.target.id==='stake')render()});
 document.addEventListener('input',e=>{if(e.target.id==='stake'){state.stake=Math.max(0,Number(e.target.value)||0);document.querySelector('#return').textContent='₦'+Math.round(state.stake*state.slip.reduce((t,x)=>t*x.price,1)).toLocaleString()}});
 let refreshing=false, lastChecked=0, expiryTimer=null, linkedMatchHandled=false;
 function schedulePickExpiry(){
