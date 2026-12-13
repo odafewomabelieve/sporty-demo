@@ -10,6 +10,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const price=n=>Number(n).toFixed(2);
 // Old or missing timestamps are not evidence of an executable quote.
 const staleQuote=value=>{const at=Date.parse(value);return !Number.isFinite(at)||at>Date.now()+300000||Date.now()-at>3600000};
+const tierLabel=t=>String(t||'').replace(/^Tier 1\b/,'Safe').replace(/^Tier 2\b/,'Standard').replace(/^Tier 3\b/,'Higher risk');
 const dateTime=s=>s?new Date(typeof s==='number'?s*1000:s).toLocaleString(undefined,{weekday:'short',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Lagos',timeZoneName:'short'}):'Not yet available';
 const kickedOff=e=>Date.parse(e.commence_time)<=Date.now();
 const PLAYED_AFTER_MS = 9000000; // 2.5h past kickoff with no live data counts as played
@@ -128,7 +129,7 @@ function visiblePicks(e,p=e.prediction){
  });
 }
 function pickRows(picks){
- return picks.map(x=>`<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(x.tier)}</span></div><div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Value <b>+${(x.edge*100).toFixed(1)}%</b></span><span>Confidence <b>${(x.confidence*100).toFixed(1)}%</b></span></div><div class="footnote">${esc(x.bookmaker)} · Odds checked ${esc(dateTime(x.odds_timestamp))}</div></div>`).join('');
+ return picks.map(x=>`<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(tierLabel(x.tier))}</span></div><div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Value <b>+${(x.edge*100).toFixed(1)}%</b></span><span>Confidence <b>${(x.confidence*100).toFixed(1)}%</b></span></div><div class="footnote">${esc(x.bookmaker)} · Odds checked ${esc(dateTime(x.odds_timestamp))}</div></div>`).join('');
 }
 function visibleForecasts(e,p=e.prediction){
  if(!Array.isArray(p?.forecasts)||kickedOff(e)||matchStatus(e)!=='upcoming')return [];
@@ -206,7 +207,7 @@ function renderTop(){
  const content=rows.map(({e,picks},i)=>`<article class="card top-match"><div class="top-match-header"><span class="rankno mono">${String(i+1).padStart(2,'0')}</span><div class="grow"><div class="rank-title">${esc(e.home_team)} vs ${esc(e.away_team)}</div><div class="small muted">${esc(e.leagueName)} · ${esc(dateTime(e.commence_time))} · ${esc(statusText(e))}</div></div></div>${predictionCard(e,{published:true,picks})}<button class="btn" style="margin-top:12px" data-action="share-open" data-event="${esc(e.id)}">Share image</button></article>`).join('');
  const forecasts=(state.data?.events||[]).map(e=>({e,forecasts:visibleForecasts(e)})).filter(x=>x.forecasts.length&&!visiblePicks(x.e).length).sort((a,b)=>b.forecasts[0].screening_score-a.forecasts[0].screening_score||Date.parse(a.e.commence_time)-Date.parse(b.e.commence_time)).slice(0,20);
  const unpriced=forecasts.map(({e,forecasts})=>`<article class="card top-match"><div class="rank-title">${esc(e.home_team)} vs ${esc(e.away_team)}</div><div class="small muted">${esc(e.leagueName)} · ${esc(dateTime(e.commence_time))}</div>${forecastRows(forecasts)}${requestedMarketRows(e)}<button class="btn" style="margin-top:12px" data-action="share-open" data-event="${esc(e.id)}">Share image</button></article>`).join('');
- return header()+dataBanner()+`<div class="section"><div><h1>Top <span class="green">20 Matches</span></h1><p class="small muted">Matches ranked by the model's confidence</p></div><span class="small mono muted">${rows.length} matches</span></div><div class="stack">${content||'<div class="card notice"><strong>No pick yet.</strong><p>No matches pass the model checks right now.</p></div>'}</div>${unpriced?`<div class="section"><div><h2>Model forecasts</h2><p class="small muted">Extra model estimates beyond the top picks.</p></div></div><div class="stack">${unpriced}</div>`:''}<div class="footer">Prices and data update throughout the day. Tier 3 picks are higher risk. 18+ · Play responsibly.</div>`;
+ return header()+dataBanner()+`<div class="section"><div><h1>Top <span class="green">20 Matches</span></h1><p class="small muted">Matches ranked by the model's confidence</p></div><span class="small mono muted">${rows.length} matches</span></div><div class="stack">${content||'<div class="card notice"><strong>No pick yet.</strong><p>No matches pass the model checks right now.</p></div>'}</div>${unpriced?`<div class="section"><div><h2>Model forecasts</h2><p class="small muted">Extra model estimates beyond the top picks.</p></div></div><div class="stack">${unpriced}</div>`:''}<div class="footer">Prices and data update throughout the day. Higher-risk picks need extra care. 18+ · Play responsibly.</div>`;
 }
 function slip(){
  let total=state.slip.reduce((t,x)=>t*x.price,1);
