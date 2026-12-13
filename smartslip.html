@@ -80,7 +80,7 @@
       <div>New SportyBet code 👇</div>
       <div style="margin:10px 0"><code id="newcode"></code></div>
       <div class="odds-line">Total odds: <b id="newodds"></b> · <span id="newlegs"></span> games kept</div>
-      <div style="margin-top:8px"><a id="sharelink" target="_blank">Open am for SportyBet</a> · <a href="#" id="copylink">copy code</a></div>
+      <div style="margin-top:8px"><a id="sharelink" target="_blank">Open am for SportyBet</a> · <a href="#" id="copylink">copy code</a> · <a href="#" id="socialshare" style="color:#f0a92e;font-weight:700">share am 📣</a></div>
     </div>
     <div class="muted" id="skippednote"></div>
   </div>
@@ -201,6 +201,19 @@
         show(result, true);
       })
       .catch(function(){ busy('Network wahala. Try again.'); });
+  });
+
+  document.getElementById('socialshare').addEventListener('click', function(e) {
+    e.preventDefault();
+    var c = document.getElementById('newcode').textContent;
+    var o = document.getElementById('newodds').textContent;
+    var n = document.getElementById('newlegs').textContent;
+    var txt = 'My Smart Slip code: ' + c + ' (' + o + ' total odds, ' + n + ' games). I cut the weak legs with Sporty Analytics. Load am here: https://odafewomabelieve.github.io/sporty-demo/smartslip.html';
+    if (navigator.share) {
+      navigator.share({ title: 'My Smart Slip code ' + c, text: txt, url: 'https://odafewomabelieve.github.io/sporty-demo/smartslip.html' }).catch(function(){});
+    } else {
+      window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+    }
   });
 
   document.getElementById('copylink').addEventListener('click', function(e) {
