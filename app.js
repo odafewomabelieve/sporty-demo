@@ -9,6 +9,7 @@ const app=document.querySelector('#app'), nav=document.querySelector('#nav');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const price=n=>Number(n).toFixed(2);
 // Old or missing timestamps are not evidence of an executable quote.
+const APP_VER='Beta 1.0';
 const staleQuote=value=>{const at=Date.parse(value);return !Number.isFinite(at)||at>Date.now()+300000||Date.now()-at>3600000};
 const tierLabel=t=>String(t||'').replace(/^Tier 1\b/,'Safe').replace(/^Tier 2\b/,'Standard').replace(/^Tier 3\b/,'Higher risk');
 const dateTime=s=>s?new Date(typeof s==='number'?s*1000:s).toLocaleString(undefined,{weekday:'short',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Lagos',timeZoneName:'short'}):'Not yet available';
@@ -57,7 +58,7 @@ function dayMatch(e){
  if(state.day==='weekend'){const dow=new Date(eventDay+'T00:00:00Z').getUTCDay();return dow===0||dow===6}
  return true;
 }
-function header(){return `<header class="head"><div><div class="brand">Sporty<span class="green">Analytics</span></div><div class="status"><span class="dot"></span> FIXTURES, ODDS & SCORES</div></div><div class="topright small mono muted">${esc(dateTime(Date.now()/1000))}<br><span class="gold">Lagos time · UK odds</span><br><a href="${API_BASE}/admin" style="color:#76e9a9">Admin panel</a></div></header>`}
+function header(){return `<header class="head"><div><div class="brand">Sporty<span class="green">Analytics</span><span class="small mono muted" style="font-size:10px;margin-left:7px;letter-spacing:.08em">${APP_VER}</span></div><div class="status"><span class="dot"></span> FIXTURES, ODDS & SCORES</div></div><div class="topright small mono muted">${esc(dateTime(Date.now()/1000))}<br><span class="gold">Lagos time · UK odds</span><br><a href="${API_BASE}/admin" style="color:#76e9a9">Admin panel</a></div></header>`}
 function dataBanner(){
  if(!state.data)return `<div class="banner ${state.error?'warn':''}">${state.error?esc(state.error):'<span class="spinner"></span> Loading saved fixtures, odds and scores…'}</div>`;
  const leagues=state.data.leagues, oddsTimes=leagues.filter(l=>l.fetchedAt).map(l=>l.fetchedAt), football=state.data.football||{};
@@ -782,7 +783,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.shareId){stat
 /* ===== STATIC DEMO SNAPSHOT LAYER (GitHub Pages build) =====
    This build serves one saved snapshot; the live backend, results feeds and
    match-detail endpoints are not present on static hosting. */
-function staticHeader(){return `<header class="head"><div><div class="brand">Sporty<span class="green">Analytics</span></div><div class="status"><span class="dot"></span> FIXTURES, ODDS & SCORES</div></div><div class="topright small mono muted">${esc(dateTime(Date.now()/1000))}<br><span class="gold">Lagos time · UK odds</span><br><span class="muted">Static demo</span></div></header>`}
+function staticHeader(){return `<header class="head"><div><div class="brand">Sporty<span class="green">Analytics</span><span class="small mono muted" style="font-size:10px;margin-left:7px;letter-spacing:.08em">${APP_VER}</span></div><div class="status"><span class="dot"></span> FIXTURES, ODDS & SCORES</div></div><div class="topright small mono muted">${esc(dateTime(Date.now()/1000))}<br><span class="gold">Lagos time · UK odds</span><br><span class="muted">Static demo</span></div></header>`}
 function staticDataBanner(){
  const n=STATIC_DATA.events.length;
  return `<div class="banner"><strong>Static demo snapshot</strong> · ${n} saved fixtures with model forecasts · model probabilities only, no bookmaker prices yet.<br><span class="small">Saved ${esc(STATIC_DATA.built)} · Lagos time (WAT). Free API feeds power the live version; this page shows one saved snapshot, so prices and statuses do not refresh.</span></div>`;
