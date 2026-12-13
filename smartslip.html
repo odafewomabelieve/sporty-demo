@@ -48,12 +48,46 @@
   .odds-line b { color:#00e571; font-size:19px; }
   #sharelink { display:inline-block; background:#00e571; color:#04120a !important; font-weight:800; padding:10px 18px; border-radius:999px; text-decoration:none; box-shadow:0 0 24px rgba(0,229,113,.35); margin-right:12px; }
   #copylink { color:#8b949e; }
-  </style>
+
+  /* tabs */
+  .tabs { display:flex; gap:8px; margin-bottom:14px; }
+  .tab { flex:1; background:#21262d; color:#8b949e; border:1px solid #30363d; border-radius:10px; padding:10px 6px; font-weight:800; letter-spacing:.06em; font-size:13px; }
+  .tab.on { background:linear-gradient(135deg,rgba(0,229,113,.22),rgba(0,229,113,.08)); color:#00e571; border-color:rgba(0,229,113,.55); box-shadow:0 0 18px rgba(0,229,113,.15); }
+
+  /* build tab */
+  .league-h { color:#00e571; font-size:11px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; margin:14px 4px 6px; }
+  .match { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+  .match.picked { border-color:rgba(0,229,113,.55); box-shadow:0 0 14px rgba(0,229,113,.12); }
+  .mhead { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  .mhead .ko { margin-left:auto; color:#f0a92e; font-size:12px; font-weight:700; white-space:nowrap; }
+  .picks { display:flex; gap:8px; }
+  .picks button { flex:1; background:#0d1117; border:1px solid #30363d; color:#e6edf3; border-radius:10px; padding:8px 4px 7px; text-align:center; line-height:1.25; }
+  .picks button b { display:block; font-size:15px; }
+  .picks button small { display:block; color:#8b949e; font-size:12px; font-weight:600; }
+  .picks button .pb { display:block; font-size:10px; font-weight:800; border-radius:99px; padding:1px 0; margin-top:3px; }
+  .pb.strong { background:#1a7f37; color:#fff; }
+  .pb.ok { background:#21262d; color:#8b949e; }
+  .pb.weak { background:#b62324; color:#fff; }
+  .pb.na { background:#30363d; color:#8b949e; }
+  .picks button.on { border-color:#00e571; box-shadow:0 0 16px rgba(0,229,113,.25); background:#0a1a11; }
+  .picks button.on b { color:#00e571; }
+  .picks button:disabled { opacity:.45; cursor:not-allowed; }
+  .genbar { position:sticky; bottom:10px; display:flex; align-items:center; gap:10px; background:linear-gradient(180deg,#0c1218,#0a0e13); border:1px solid rgba(0,229,113,.5); border-radius:14px; padding:10px 12px; box-shadow:0 0 26px rgba(0,229,113,.16); margin-top:14px; }
+  .genbar .info { font-size:13px; color:#e6edf3; }
+  .genbar .info b { color:#00e571; font-size:16px; }
+  .genbar button { margin-left:auto; }
+</style>
 </head>
 <body>
   <h1>Smart Slip</h1>
   <div class="sub">Enter a SportyBet code: the games go load with win probability. Cut the weak legs, then build fresh official code wey you fit share.</div>
 
+  <div class="tabs">
+    <button class="tab on" id="tabbtn-cut">CUT A SLIP</button>
+    <button class="tab" id="tabbtn-build">BUILD CODE 🎟️</button>
+  </div>
+
+  <div id="tab-cut">
   <div class="row">
     <input id="code" type="text" placeholder="e.g. Z9RHBQ" maxlength="16" autocomplete="off">
     <button class="go" id="go">Load games</button>
@@ -74,6 +108,20 @@
     </div>
     <div class="muted">Untick any game you no want. Games wey never start need attention too (we no dey score wetin we no get data for, you go decide am yourself).</div>
   </div>
+  </div>
+
+  <div id="tab-build" class="hide">
+    <div class="row" style="margin-bottom:8px">
+      <div class="muted" id="bstatus" style="flex:1">i dey load the matches…</div>
+      <button class="ghost" id="refreshcat" style="padding:6px 12px">Refresh</button>
+    </div>
+    <div id="matches"></div>
+    <div id="genbar" class="genbar hide">
+      <div class="info"><b id="gn">0</b> picked · odds <b id="godds">1.00</b></div>
+      <button class="go" id="gen">Generate code 🎟️</button>
+    </div>
+    <div class="muted" style="margin-top:10px">Pick one pick per game (1 = home win, X = draw, 2 = away win). Green badge na our model strong pick.</div>
+  </div>
 
   <div id="result" class="hide">
     <div class="card">
@@ -90,7 +138,6 @@
       </div>
     </div>
     <div class="muted" id="skippednote"></div>
-  </div>
   </div>
 
   <div style="margin-top:26px;border:1px solid rgba(0,229,113,.28);border-radius:18px;padding:24px 20px 22px;background:linear-gradient(180deg,rgba(0,229,113,.09),rgba(0,229,113,.02)),#0b1016;box-shadow:0 0 44px rgba(0,229,113,.14)">
@@ -197,18 +244,22 @@
         busy('');
         var prod = 1, n = 0;
         legs.forEach(function(l, i) { if (!l.started && l.checked && l.odds) { prod *= parseFloat(l.odds) || 1; n++; } });
-        document.getElementById('newcode').textContent = r.j.shareCode;
-        document.getElementById('newodds').textContent = prod.toFixed(2);
-        document.getElementById('newlegs').textContent = n;
-        var a = document.getElementById('sharelink');
-        a.href = r.j.shareURL || 'https://www.sportybet.com/ng/?bookingCode=' + r.j.shareCode;
-        a.textContent = 'Open am for SportyBet';
-        document.getElementById('skippednote').textContent =
-          (r.j.skipped && r.j.skipped.length) ? ('SportyBet no accept ' + r.j.skipped.length + ' leg(s) — market don close.') : '';
+        fillResult(r.j, prod.toFixed(2), n, '');
         show(result, true);
       })
       .catch(function(){ busy('Network wahala. Try again.'); });
   });
+
+  /* ---------- result card (shared by both tabs) ---------- */
+  function fillResult(r, totalOdds, nLegs, skipNote) {
+    document.getElementById('newcode').textContent = r.shareCode;
+    document.getElementById('newodds').textContent = totalOdds;
+    document.getElementById('newlegs').textContent = nLegs;
+    var a = document.getElementById('sharelink');
+    a.href = r.shareURL || 'https://www.sportybet.com/ng/?bookingCode=' + r.shareCode;
+    a.textContent = 'Open am for SportyBet';
+    document.getElementById('skippednote').textContent = skipNote || '';
+  }
 
   document.getElementById('sharecard').addEventListener('click', function() {
     var c = document.getElementById('newcode').textContent;
@@ -261,6 +312,131 @@
     e.preventDefault();
     var t = document.getElementById('newcode').textContent;
     if (navigator.clipboard) navigator.clipboard.writeText(t);
+  });
+
+  /* ---------- build tab: generate a code from scratch ---------- */
+  var bstatus = document.getElementById('bstatus'), matchesEl = document.getElementById('matches'),
+      genbar = document.getElementById('genbar'), sel = {}, catEvents = [];
+  var PB_CLS = {strong:'strong', ok:'ok', weak:'weak'};
+  var PB_LBL = {strong:'STRONG', ok:'OKAY', weak:'WEAK'};
+  var PICK_LBL = {'1':'1', '2':'X', '3':'2'};
+
+  document.getElementById('tabbtn-cut').addEventListener('click', function() {
+    this.classList.add('on'); document.getElementById('tabbtn-build').classList.remove('on');
+    show(document.getElementById('tab-cut'), true); show(document.getElementById('tab-build'), false);
+    show(result, false);
+  });
+  document.getElementById('tabbtn-build').addEventListener('click', function() {
+    this.classList.add('on'); document.getElementById('tabbtn-cut').classList.remove('on');
+    show(document.getElementById('tab-build'), true); show(document.getElementById('tab-cut'), false);
+    show(result, false);
+    loadCatalog();
+  });
+
+  function fmtKo(ms) {
+    var d = new Date(ms);
+    var days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    var mons = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var h = d.getHours(), ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+    return days[d.getDay()] + ' ' + mons[d.getMonth()] + ' ' + d.getDate() + ' · ' + h + ':' + ('0' + d.getMinutes()).slice(-2) + ' ' + ap;
+  }
+
+  function pbBadge(o) {
+    if (o.prob == null) return '<span class="pb na">NO SCORE</span>';
+    var v = o.verdict || 'ok';
+    return '<span class="pb ' + (PB_CLS[v] || 'ok') + '">' + Math.round(o.prob * 100) + '%</span>';
+  }
+
+  function renderMatches() {
+    var now = Date.now(), html = '', lastLeague = null;
+    catEvents.forEach(function(e, idx) {
+      if (e.league !== lastLeague) {
+        lastLeague = e.league;
+        html += '<div class="league-h">' + (e.league || 'Other') + '</div>';
+      }
+      var started = e.kickoff_ms && e.kickoff_ms < now;
+      html += '<div class="match' + (sel[e.eventId] ? ' picked' : '') + '">' +
+        '<div class="mhead"><span class="t">' + e.home + ' vs ' + e.away + '</span>' +
+        '<span class="ko">' + fmtKo(e.kickoff_ms) + '</span></div>' +
+        '<div class="picks">';
+      ['1','2','3'].forEach(function(p) {
+        var o = e.outcomes[p];
+        var on = sel[e.eventId] === p;
+        html += '<button data-i="' + idx + '" data-p="' + p + '"' + (started ? ' disabled' : '') + (on ? ' class="on"' : '') + '>' +
+          '<b>' + PICK_LBL[p] + '</b><small>@' + (o.odds != null ? o.odds : '?') + '</small>' +
+          (started ? '<span class="pb na">DON START</span>' : pbBadge(o)) + '</button>';
+      });
+      html += '</div></div>';
+    });
+    matchesEl.innerHTML = html || '<div class="muted">No match show. Tap Refresh.</div>';
+    matchesEl.querySelectorAll('.picks button').forEach(function(b) {
+      b.addEventListener('click', function() {
+        var e = catEvents[+b.dataset.i], p = b.dataset.p;
+        if (sel[e.eventId] === p) delete sel[e.eventId]; else sel[e.eventId] = p;
+        renderMatches(); drawGenbar();
+      });
+    });
+    drawGenbar();
+  }
+
+  function drawGenbar() {
+    var n = Object.keys(sel).length;
+    if (!n) { show(genbar, false); return; }
+    var prod = 1;
+    catEvents.forEach(function(e) {
+      var p = sel[e.eventId];
+      if (p && e.outcomes[p] && e.outcomes[p].odds) prod *= e.outcomes[p].odds;
+    });
+    document.getElementById('gn').textContent = n;
+    document.getElementById('godds').textContent = prod.toFixed(2);
+    show(genbar, true);
+  }
+
+  var catTries = 0, catBusy = false;
+  function loadCatalog(force) {
+    if (catBusy) return;
+    catBusy = true;
+    bstatus.textContent = 'i dey load the matches…';
+    fetch('https://sporty-backend-4bz5.onrender.com/api/booking/catalog')
+      .then(function(r){ return r.json(); })
+      .then(function(j) {
+        catBusy = false;
+        if (j.warming && !(j.events && j.events.length)) {
+          if (++catTries < 12) { bstatus.textContent = 'i dey warm the match list, one sec…'; setTimeout(loadCatalog, 3000); }
+          else bstatus.textContent = 'the list still dey warm. Tap Refresh in a moment.';
+          return;
+        }
+        catTries = 0;
+        catEvents = j.events || [];
+        var t = new Date(j.generated_at * 1000);
+        bstatus.textContent = catEvents.length + ' upcoming games · list fresh as of ' +
+          t.getHours() + ':' + ('0' + t.getMinutes()).slice(-2);
+        renderMatches();
+      })
+      .catch(function() { catBusy = false; bstatus.textContent = 'Network wahala. Tap Refresh.'; });
+  }
+  document.getElementById('refreshcat').addEventListener('click', function() { loadCatalog(true); });
+
+  document.getElementById('gen').addEventListener('click', function() {
+    var picks = [];
+    Object.keys(sel).forEach(function(eid) { picks.push({ eventId: eid, pick: sel[eid] }); });
+    if (!picks.length) return;
+    show(result, false);
+    document.getElementById('gen').disabled = true;
+    fetch('https://sporty-backend-4bz5.onrender.com/api/booking/generate', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ picks: picks }) })
+      .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
+      .then(function(r) {
+        document.getElementById('gen').disabled = false;
+        if (r.code !== 200) { bstatus.textContent = r.j && r.j.error || 'No gree build. Try again.'; return; }
+        var prod = 1;
+        (r.j.legs || []).forEach(function(l) { prod *= parseFloat(l.odds) || 1; });
+        fillResult(r.j, prod.toFixed(2), (r.j.legs || []).length,
+          (r.j.skipped && r.j.skipped.length) ? ('SportyBet no accept ' + r.j.skipped.length + ' pick(s) — market don close.') : '');
+        show(result, true);
+        result.scrollIntoView({ behavior:'smooth', block:'start' });
+      })
+      .catch(function() { document.getElementById('gen').disabled = false; bstatus.textContent = 'Network wahala. Try again.'; });
   });
 })();
 </script>
