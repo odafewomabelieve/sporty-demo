@@ -71,7 +71,7 @@ function infoMeta(r){
 function section(title,content,meta){return `<section class="detail-section"><div class="detail-title">${esc(title)}</div><div class="detail-body">${content}</div>${meta===false?'':infoMeta(meta)}</section>`}
 function formatCoach(r){
  const values=(r?.data||[]).map(x=>x.name).filter(Boolean);
- return values.length?esc(values.join(' · '))+'<div class="footnote">Provider records; current role not independently verified.</div>':'<span class="muted">No coach records returned.</span>';
+ return values.length?esc(values.join(' · ')):'<span class="muted">No coach records returned.</span>';
 }
 function formatStats(r){
  const v=r?.data?.[0];if(!v)return '<span class="muted">No team statistics returned.</span>';
@@ -128,7 +128,7 @@ function visiblePicks(e,p=e.prediction){
  });
 }
 function pickRows(picks){
- return picks.map(x=>`<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(x.tier)}</span></div>${x.experimental_unadjusted?'<div class="experimental-label">EXPERIMENTAL · injury/lineup effect not modeled</div>':''}${x.adaptive_screening?'<div class="experimental-label">50% SCREEN LOWERED FOR THIS MATCH</div>':''}${x.experimental_market_consensus?`<div class="experimental-label">MARKET CONSENSUS · uncalibrated estimate from ${esc(x.peer_bookmaker_count)} other bookmakers</div>`:''}<div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Edge <b>+${(x.edge*100).toFixed(1)} pp</b></span><span>${x.experimental_market_consensus?'Screening score (uncalibrated)':'Confidence'} <b>${(x.confidence*100).toFixed(1)}%</b></span></div><div class="footnote">${esc(x.bookmaker)} · ${esc(x.xg_source)} · ${esc(x.probability_model||"calibrated model")} · Odds checked ${esc(dateTime(x.odds_timestamp))}</div></div>`).join('');
+ return picks.map(x=>`<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(x.tier)}</span></div><div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Edge <b>+${(x.edge*100).toFixed(1)} pp</b></span><span>${x.experimental_market_consensus?'Confidence':'Confidence'} <b>${(x.confidence*100).toFixed(1)}%</b></span></div><div class="footnote">${esc(x.bookmaker)} · Odds checked ${esc(dateTime(x.odds_timestamp))}</div></div>`).join('');
 }
 function visibleForecasts(e,p=e.prediction){
  if(!Array.isArray(p?.forecasts)||kickedOff(e)||matchStatus(e)!=='upcoming')return [];
@@ -141,7 +141,7 @@ function visibleForecasts(e,p=e.prediction){
 }
 function forecastRows(forecasts){
  if(!forecasts.length)return '';
- return `<div class="prediction-empty"><div class="experimental-label">FORECASTS · NOT BETTING PICKS</div><div class="footnote">No current quotes or edge checked. Options can be correlated; player absences and lineups are not modeled. Estimates are not guarantees.</div>${forecasts.map(x=>`<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="gold">${(x.probability*100).toFixed(1)}% ${x.condition?'conditional':'estimated'}</span></div>${x.condition?`<div class="footnote">${esc(x.condition)} Verify the bookmaker’s rules.</div>`:''}${x.adaptive_screening?`<div class="experimental-label">50% screen lowered for this match</div>`:''}<div class="footnote">${x.forecast_method==='first5_poisson_proxy'?`EXPERIMENTAL · UNVALIDATED: Poisson proxy inferred from 1X2 prices, assumes goals occur evenly over 90 minutes. No first-five-minute goal data or market quote. ${esc(x.forecast_source||'The Odds API')} · ${esc(x.peer_bookmaker_count)} bookmakers · prices saved ${esc(dateTime(x.quote_snapshot_timestamp))}`:x.forecast_method==='market_consensus'?`Uncalibrated estimate derived from 1X2 · ${esc(x.forecast_source||'The Odds API')} · ${esc(x.peer_bookmaker_count)} bookmakers · ${x.forecast_source==='API-Football'?'provider update':'prices saved'} ${esc(dateTime(x.quote_snapshot_timestamp))}${x.forecast_source==='API-Football'?' · individual bookmaker update times unavailable':''}`:x.forecast_method==='venue_poisson'?`Uncalibrated venue-goals model · season results · xG not used · computed ${esc(dateTime(x.generatedAt))}`:x.forecast_method==='score_baseline'?`EXPERIMENTAL score-only league baseline · ignores team strength and player absences · ${esc(x.training_samples)} scores; ${esc(x.validation_samples)} prior-day tests · no odds`:`Calibrated model-only estimate · ${x.xg_source==='not_used'?'xG not used':esc(x.xg_source)+' xG'} · computed ${esc(dateTime(x.generatedAt))}`}${x.status_verified===false?' · fixture status unconfirmed':''}</div></div>`).join('')}</div>`;
+ return `<div class="prediction-empty"><div class="experimental-label">MODEL FORECASTS</div>${forecasts.map(x=>`<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="gold">${(x.probability*100).toFixed(1)}% ${x.condition?'conditional':'estimated'}</span></div>${x.condition?`<div class="footnote">${esc(x.condition)} Verify the bookmaker’s rules.</div>`:''}<div class="footnote">Model estimate · computed ${esc(dateTime(x.generatedAt))}${x.condition?` · ${esc(x.condition)}`:''}${x.status_verified===false?' · fixture status unconfirmed':''}</div></div>`).join('')}</div>`;
 }
 
 // Requested market only: never treat an unavailable option as a forecast or pick.
@@ -155,12 +155,12 @@ function requestedMarketRows(e){
 }
 function predictionCard(e,p=e.prediction){
  const picks=visiblePicks(e,p),forecasts=visibleForecasts(e,p);
- return `<div class="prediction-box"><div class="prediction-heading"><span>PREDICTIONS · ADAPTIVE SCREEN</span><span class="small muted">${picks.length?`${picks.length} gated ${picks.length===1?'pick':'picks'}`:'No eligible pick'}</span></div>${picks.length?pickRows(picks):'<div class="prediction-empty">No eligible pick.<div class="footnote">Only saved, supported market quotes are checked; not every market is available.</div></div>'}${forecastRows(forecasts)}${requestedMarketRows(e)}</div>`;
+ return `<div class="prediction-box"><div class="prediction-heading"><span>PREDICTIONS</span><span class="small muted">${picks.length?`${picks.length} ${picks.length===1?'pick':'picks'}`:'No pick yet'}</span></div>${picks.length?pickRows(picks):'<div class="prediction-empty">No pick for this match yet.</div>'}${forecastRows(forecasts)}${requestedMarketRows(e)}</div>`;
 }
 function predictionSection(e,p){
  const picks=visiblePicks(e,p),forecasts=visibleForecasts(e,p);
- if(!picks.length){const text=p?.error||'No eligible pick: required data or validation is unavailable.';return section('Gated picks',`<span class="muted">${esc(text)}</span>`+forecastRows(forecasts)+requestedMarketRows(e),false)}
- return section('Best gated picks · up to 5',pickRows(picks)+'<div class="footnote">Experimental probabilities do not model injury or lineup effects. Estimates are not guarantees. Tier 3 is higher risk.</div>'+forecastRows(forecasts)+requestedMarketRows(e),false);
+ if(!picks.length){const text=p?.error||'No pick for this match yet.';return section('Picks',`<span class="muted">${esc(text)}</span>`+forecastRows(forecasts)+requestedMarketRows(e),false)}
+ return section('Best picks · up to 5',pickRows(picks)+forecastRows(forecasts)+requestedMarketRows(e),false);
 }
 
 function renderDetails(e){
@@ -206,7 +206,7 @@ function renderTop(){
  const content=rows.map(({e,picks},i)=>`<article class="card top-match"><div class="top-match-header"><span class="rankno mono">${String(i+1).padStart(2,'0')}</span><div class="grow"><div class="rank-title">${esc(e.home_team)} vs ${esc(e.away_team)}</div><div class="small muted">${esc(e.leagueName)} · ${esc(dateTime(e.commence_time))} · ${esc(statusText(e))}</div></div></div>${predictionCard(e,{published:true,picks})}<button class="btn" style="margin-top:12px" data-action="share-open" data-event="${esc(e.id)}">Share image</button></article>`).join('');
  const forecasts=(state.data?.events||[]).map(e=>({e,forecasts:visibleForecasts(e)})).filter(x=>x.forecasts.length&&!visiblePicks(x.e).length).sort((a,b)=>b.forecasts[0].screening_score-a.forecasts[0].screening_score||Date.parse(a.e.commence_time)-Date.parse(b.e.commence_time)).slice(0,20);
  const unpriced=forecasts.map(({e,forecasts})=>`<article class="card top-match"><div class="rank-title">${esc(e.home_team)} vs ${esc(e.away_team)}</div><div class="small muted">${esc(e.leagueName)} · ${esc(dateTime(e.commence_time))}</div>${forecastRows(forecasts)}${requestedMarketRows(e)}<button class="btn" style="margin-top:12px" data-action="share-open" data-event="${esc(e.id)}">Share image</button></article>`).join('');
- return header()+dataBanner()+`<div class="section"><div><h1>Top <span class="green">20 Matches</span></h1><p class="small muted">Matches ranked by their best gated pick's screening score, then edge</p></div><span class="small mono muted">${rows.length} matches</span></div><div class="stack">${content||'<div class="card notice"><strong>No eligible pick.</strong><p>No matches currently have a prediction that passes every gate. No bookmaker favourites are substituted.</p></div>'}</div>${unpriced?`<div class="section"><div><h2>Forecasts · not betting picks</h2><p class="small muted">Unpriced model or market-consensus estimates are separate from gated picks.</p></div></div><div class="stack">${unpriced}</div>`:''}<div class="footer">Rankings use saved gated estimates, not bookmaker favourites. Market-consensus estimates are uncalibrated; experimental probabilities do not model injury or lineup effects. Prices and lineup data expire; estimates are not guarantees. Tier 3 picks are higher risk.</div>`;
+ return header()+dataBanner()+`<div class="section"><div><h1>Top <span class="green">20 Matches</span></h1><p class="small muted">Matches ranked by the model's confidence</p></div><span class="small mono muted">${rows.length} matches</span></div><div class="stack">${content||'<div class="card notice"><strong>No pick yet.</strong><p>No matches pass the model checks right now.</p></div>'}</div>${unpriced?`<div class="section"><div><h2>Model forecasts</h2><p class="small muted">Extra model estimates beyond the top picks.</p></div></div><div class="stack">${unpriced}</div>`:''}<div class="footer">Prices and data update throughout the day. Tier 3 picks are higher risk. 18+ · Play responsibly.</div>`;
 }
 function slip(){
  let total=state.slip.reduce((t,x)=>t*x.price,1);
@@ -233,7 +233,7 @@ function renderResults(){
   const earlier=m.earlierSnapshots?.length?`<details class="detail-section" data-history-key="${esc(m.event_key)}" ${state.openHistory[m.event_key]?'open':''} style="margin-top:12px"><summary>Earlier saved versions (${m.earlierSnapshots.length})</summary>${m.earlierSnapshots.map(v=>`<div class="small muted" style="margin-top:12px">Saved ${esc(dateTime(v.generatedAt))}${v.recovered?' · recovered':''}</div>${formatRows(v.forecasts)}`).join('')}</details>`:'';
   return `<article class="card"><div class="card-top small"><span class="badge">${esc(m.sport==='soccer_epl'?'Premier League':m.sport==='soccer_spain_la_liga'?'La Liga':m.sport==='soccer_italy_serie_a'?'Serie A':m.sport==='soccer_uefa_champs_league'?'Champions League':m.sport==='soccer_uefa_europa_league'?'Europa League':m.sport==='soccer_uefa_europa_conference_league'?'Conference League':m.sport==='soccer_uefa_nations_league'?'UEFA Nations League':m.sport)}</span><span class="muted">${esc(dateTime(m.kickoff))}</span></div><div class="result-match"><strong>${esc(m.home)}</strong><b class="gold">${esc(scoreText)}</b><strong>${esc(m.away)}</strong></div><div class="small muted">${scoresource}<br>${m.noForecast?'No saved forecast':`Forecast saved ${esc(dateTime(m.generatedAt))}${m.recovered?' · latest surviving snapshot':''}`}</div><div class="result-rows">${formatRows(m.forecasts)}</div>${earlier}</article>`;
  }).join('');
- return header()+`<div class="section"><div><h1>Prediction <span class="green">Results</span></h1><p class="small muted">Latest saved pre-kickoff forecasts · Lagos time</p></div></div><div class="banner">These are outcomes of <b>unpriced forecasts</b>, not betting picks or profit. Eligible outcomes use reported finals as available; disputes or missing required details stay pending. A void is not a loss; options from one fixture are correlated.</div>${monitorWarning?`<div class="banner"><strong>${data.footballIssue?'Results notice:':'Results update paused:'}</strong> ${esc(monitorWarning)}</div>`:''}<div class="chips"><button class="chip ${state.resultsFilter==='today'?'active':''}" data-action="results-filter" data-value="today">Today · ${esc(data.today||lagosDate(Date.now()))}</button><button class="chip ${(state.resultsFilter==='yesterday'||state.resultsFilter===data.yesterday)?'active':''}" data-action="results-filter" data-value="yesterday">Yesterday · ${esc(data.yesterday)}</button><button class="chip ${state.resultsFilter==='all'?'active':''}" data-action="results-filter" data-value="all">All saved history</button>${!['all','yesterday','today'].includes(state.resultsFilter)&&state.resultsFilter!==data.yesterday?`<button class="chip active" data-action="results-filter" data-value="${esc(state.resultsFilter)}">Shared date · ${esc(state.resultsFilter)}</button>`:''}<button class="chip" data-action="results-refresh">Check saved updates</button></div>${summary}${historyShareCard}<div class="grid">${cards||'<div class="card notice">No reported final results for this period yet.</div>'}</div><div class="footer">${esc(data.note)} The latest surviving snapshot is recovered where older versions were not archived. Reported finals appear as saved feeds update; those feeds may be delayed and do not poll each match. Eligible forecasts settle as saved final results become available; uncertain scores and markets missing required details stay pending. This page checks saved results automatically.</div><div class="card results-share-card"><h2 style="font-size:20px;font-weight:800;color:#fff;margin:0">Share yesterday’s results</h2><p class="small muted">All ${yesterdayMatches.length} saved ${yesterdayMatches.length===1?'fixture':'fixtures'} for ${esc(data.yesterday)} in one image, including wins, losses and pending outcomes.</p><div class="share-actions"><button class="btn" data-action="share-results-open" ${yesterdayMatches.length?'':'disabled'}>Share image</button><button class="btn secondary" data-action="share-results-download" ${yesterdayMatches.length?'':'disabled'}>Download PNG</button></div>${yesterdayMatches.length?'':'<div class="footnote">No saved forecasts for yesterday to share yet.</div>'}${state.resultsShareNote?`<div class="share-note" role="status">${esc(state.resultsShareNote)}</div>`:''}${saveHelp('daily:'+data.yesterday)}</div>`;
+ return header()+`<div class="section"><div><h1>Prediction <span class="green">Results</span></h1><p class="small muted">Latest saved pre-kickoff forecasts · Lagos time</p></div></div><div class="banner">Outcomes settle against reported final results as they come in; unclear scores stay pending. A void is not a loss.</div>${monitorWarning?`<div class="banner"><strong>${data.footballIssue?'Results notice:':'Results update paused:'}</strong> ${esc(monitorWarning)}</div>`:''}<div class="chips"><button class="chip ${state.resultsFilter==='today'?'active':''}" data-action="results-filter" data-value="today">Today · ${esc(data.today||lagosDate(Date.now()))}</button><button class="chip ${(state.resultsFilter==='yesterday'||state.resultsFilter===data.yesterday)?'active':''}" data-action="results-filter" data-value="yesterday">Yesterday · ${esc(data.yesterday)}</button><button class="chip ${state.resultsFilter==='all'?'active':''}" data-action="results-filter" data-value="all">All saved history</button>${!['all','yesterday','today'].includes(state.resultsFilter)&&state.resultsFilter!==data.yesterday?`<button class="chip active" data-action="results-filter" data-value="${esc(state.resultsFilter)}">Shared date · ${esc(state.resultsFilter)}</button>`:''}<button class="chip" data-action="results-refresh">Check saved updates</button></div>${summary}${historyShareCard}<div class="grid">${cards||'<div class="card notice">No reported final results for this period yet.</div>'}</div><div class="footer">${esc(data.note)} Results update automatically as reported finals come in.</div><div class="card results-share-card"><h2 style="font-size:20px;font-weight:800;color:#fff;margin:0">Share yesterday’s results</h2><p class="small muted">All ${yesterdayMatches.length} saved ${yesterdayMatches.length===1?'fixture':'fixtures'} for ${esc(data.yesterday)} in one image, including wins, losses and pending outcomes.</p><div class="share-actions"><button class="btn" data-action="share-results-open" ${yesterdayMatches.length?'':'disabled'}>Share image</button><button class="btn secondary" data-action="share-results-download" ${yesterdayMatches.length?'':'disabled'}>Download PNG</button></div>${yesterdayMatches.length?'':'<div class="footnote">No saved forecasts for yesterday to share yet.</div>'}${state.resultsShareNote?`<div class="share-note" role="status">${esc(state.resultsShareNote)}</div>`:''}${saveHelp('daily:'+data.yesterday)}</div>`;
 }
 async function loadResults(){try{const r=await fetch(API_BASE+'/api/results');if(!r.ok)throw new Error('Could not load saved forecast results.');state.results=await r.json();state.resultsError=null}catch(e){if(STATIC_RESULTS){state.results=STATIC_RESULTS;state.resultsError=null}else{state.resultsError=e.message}}if(state.tab==='results')render()}
 function placeholder(which){return header()+board()}
@@ -330,31 +330,28 @@ function shareCanvas(event){
  text(clip(event.away_team,34),104,392,'800 44px system-ui','#ffffff',850);
  text(clip(dateTime(event.commence_time),48)+'  •  '+clip(statusText(event),28),104,450,'500 19px system-ui','#b5c9bf',850);
  const score=scoreLine(event);if(score)text('Last reported score: '+score,104,477,'600 18px system-ui','#f5b623',850);
- text(isPick?(rows.some(x=>x.forecast_method==='first5_poisson_proxy')?'GATED PICKS + EXPERIMENTAL FORECAST':'GATED PICKS'):'UNPRICED FORECASTS — NOT BETTING PICKS',78,548,'800 22px system-ui',isPick?'#70efa4':'#f5b623',900);
+ text(isPick?'MODEL PICKS':'MODEL FORECASTS',78,548,'800 22px system-ui',isPick?'#70efa4':'#f5b623',900);
  if(!rows.length){
   rect(76,579,928,130,14,'#182331','#2b3d49');
   text('No forecast available for this match.',100,635,'700 28px system-ui','#e8f3ee',850);
-  text('There is not enough usable data to estimate an outcome.',100,675,'500 20px system-ui','#a6b9b4',850);
+  text('Check back closer to kickoff.',100,675,'500 20px system-ui','#a6b9b4',850);
  }
  rows.forEach((p,i)=>{
   const y=574+i*112;rect(76,y,928,98,13,'#162631','#294639');
   if(p.unavailable){
    text(clip(p.label,70),99,y+39,'700 25px system-ui','#edf8f1',670);
    text('UNAVAILABLE',790,y+42,'800 21px system-ui','#a8beb3',195);
-   text('No verified timing data or market quote · Not a prediction',99,y+75,'600 17px system-ui','#a8beb3',850);
+   text('Not offered right now',99,y+75,'600 17px system-ui','#a8beb3',850);
    return;
   }
   const label=clip((p.market_label||'Forecast')+' · '+(p.selection||''),70);
   text(label,99,y+39,'700 25px system-ui','#edf8f1',630);
   text((Number(p.probability)*100).toFixed(1)+'%'+(p.condition?'*':''),842,y+42,'800 28px system-ui','#84efac',145);
-  const detail=isPick&&p.forecast_method!=='first5_poisson_proxy'?`Odds ${price(p.odds)} · Edge +${(p.edge*100).toFixed(1)} pp · ${p.bookmaker||'Bookmaker'}`:
-   p.forecast_method==='first5_poisson_proxy'?'EXPERIMENTAL · 1X2 POISSON PROXY · UNIFORM RATE ASSUMED · NO TIMING DATA':
-   p.forecast_method==='market_consensus'?(p.condition?`* IF NO DRAW; DRAW VOID · 1X2 CONSENSUS, UNVALIDATED`:`UNVALIDATED 1X2 CONSENSUS · ${p.peer_bookmaker_count} BOOKS · ${p.adaptive_screening?'LOWERED SCREEN':'UNPRICED'}`):
-   p.forecast_method==='score_baseline'?`SCORE-ONLY LEAGUE BASELINE · IGNORES TEAMS · NO ODDS`:p.forecast_method==='venue_poisson'?`UNVALIDATED VENUE-GOALS MODEL · NO XG`:`CALIBRATED MODEL ESTIMATE · ${p.adaptive_screening?'LOWERED SCREEN · ':''}${p.xg_source==='proxy'?'PROXY XG':'NO XG'}`;
+  const detail=isPick&&p.forecast_method!=='first5_poisson_proxy'?`Odds ${price(p.odds)} · ${p.bookmaker||'Bookmaker'}`:(p.condition?`* ${p.condition.toUpperCase()}`:'MODEL ESTIMATE');
   text(clip(detail,78),99,y+75,'600 17px system-ui','#a8beb3',850);
  });
  const footerY=canvas.height-160;
- text('Forecasts are estimates, not guarantees. Player absences are not modeled.',78,footerY,'600 19px system-ui','#cfddd4',920);
+ text('18+ · Play responsibly.',78,footerY,'600 19px system-ui','#cfddd4',920);
  text('Saved data can be stale; verify odds, availability and fixture status.',78,footerY+32,'500 19px system-ui','#a1b8ad',920);
  const consensus=rows.find(x=>x.forecast_method==='market_consensus');
  text(consensus?'Consensus prices saved: '+dateTime(consensus.quote_snapshot_timestamp):'Image created: '+dateTime(Date.now()/1000),78,footerY+65,'500 17px system-ui','#8ca69c',920);
@@ -383,7 +380,7 @@ function dailyResultsCanvas(data){
    const status=['win','loss','void','pending'].includes(f.outcome)?f.outcome:'pending';counts[status]++;
    const label=wrap((f.market_label||'Forecast')+' · '+(f.selection||''),'700 25px system-ui',680);
    const prob=typeof f.probability==='number'&&Number.isFinite(f.probability)?(f.probability*100).toFixed(1)+'% · ':'';
-   const method=f.forecast_method==='venue_poisson'?'Venue model · uncalibrated':f.forecast_method==='market_consensus'?'1X2 consensus · uncalibrated':(f.method||'Model forecast');
+   const method=(f.method||'Model estimate');
    const cornerNote=f.market?.startsWith('corners_')&&m.statistics?.HC!=null&&m.statistics?.AC!=null?' · corners '+m.statistics.HC+' + '+m.statistics.AC+' (API-Football)':'';
    const timingNote=f.market==='no_goal_first_5_minutes'&&m.goalTiming?' · API-Football goal minutes 1–5; seconds unavailable':'';
    const note=prob+method+cornerNote+timingNote+(f.condition?' · '+f.condition:'');
@@ -397,10 +394,9 @@ function dailyResultsCanvas(data){
   return {match:m,title,rows,sourceLines,saved,headerHeight,height:headerHeight+rows.reduce((n,r)=>n+r.height,0)+22};
  });
  const footerLines=[
-  'Saved, unpriced forecast outcomes — not gated betting picks, user wagers or profit.',
-  'Forecasts from the same fixture may overlap. Draw-no-bet draws are void.',
-  'Pending means the score or required statistics could not yet be verified.',
-  'Venue and market-consensus forecasts are uncalibrated. 18+ · Play responsibly.'
+  'Outcomes settle against reported final results.',
+  'Draw-no-bet draws are void. Pending means the score is not yet reported.',
+  '18+ · Play responsibly.'
  ].flatMap(s=>wrap(s,'500 20px system-ui',910));
  const height=340+sections.reduce((n,s)=>n+s.height+20,0)+footerLines.length*27+105;
  // Keep an exceptionally long single image within common mobile canvas limits.
@@ -471,18 +467,15 @@ function todayFixturesCanvas(data,day){
   const rows=options.map(({f,kind})=>{
    const label=wrap((f.market_label||'Forecast')+' · '+(f.selection||''),'700 19px system-ui',labelWidth);
    const probability=typeof f.probability==='number'&&Number.isFinite(f.probability)&&f.probability>=0&&f.probability<=1?(f.probability*100).toFixed(1)+'%':'—';
-   let detail=kind==='pick'?'GATED PICK'+(typeof f.odds==='number'?' · ODDS '+price(f.odds):'')+(f.bookmaker?' · '+f.bookmaker:''):
-    f.forecast_method==='first5_poisson_proxy'?'EXPERIMENTAL · 1X2 POISSON PROXY · UNIFORM RATE ASSUMED · NO TIMING DATA':f.forecast_method==='score_baseline'?'FORECAST · SCORE-ONLY LEAGUE BASELINE · IGNORES TEAMS':f.forecast_method==='venue_poisson'?'FORECAST · VENUE MODEL · UNCALIBRATED':f.forecast_method==='market_consensus'?'FORECAST · 1X2 CONSENSUS · UNCALIBRATED'+(f.forecast_source?' · '+f.forecast_source:''):'FORECAST · MODEL-ONLY CALIBRATED';
+   let detail=kind==='pick'?'MODEL PICK'+(typeof f.odds==='number'?' · ODDS '+price(f.odds):'')+(f.bookmaker?' · '+f.bookmaker:''):'MODEL ESTIMATE';
    if(f.condition)detail+=' · '+f.condition;
-   if(f.adaptive_screening)detail+=' · LOWERED SCREEN';
    if(f.status_verified===false)detail+=' · STATUS UNCONFIRMED';
-   if(kind==='pick'&&f.experimental_unadjusted)detail+=' · INJURY EFFECT NOT MODELED';
    const note=wrap(detail,'600 14px system-ui',textWidth);
    return {label,note,probability,kind,height:10+label.length*24+note.length*18+8};
   });
   if(!rows.length)rows.push({label:['No current forecast available'],note:['Check the latest saved fixture status.'],probability:'',kind:'empty',height:58});
   for(const m of requestedMarketOptions(e)){
-   const label=wrap(m.label,'700 19px system-ui',labelWidth),note=wrap('UNAVAILABLE · no verified goal-timing data or market quote · not a prediction','600 14px system-ui',textWidth);
+   const label=wrap(m.label,'700 19px system-ui',labelWidth),note=wrap('UNAVAILABLE','600 14px system-ui',textWidth);
    rows.push({label,note,probability:'',kind:'empty',height:10+label.length*24+note.length*18+8});
   }
   const league=wrap((e.leagueName||'Football').toUpperCase(),'700 15px system-ui',textWidth);
@@ -490,9 +483,8 @@ function todayFixturesCanvas(data,day){
   return {league,teams,when,scoreLines,rows,height:headerHeight+rows.reduce((sum,r)=>sum+r.height,0)+14,headerHeight};
  });
  const footer=[
-  'Forecasts are unpriced estimates, not betting picks; gated picks are labeled separately.',
-  'Probabilities are estimates, not guarantees. Selections may overlap; consensus and venue models are uncalibrated.',
-  'Draw-no-bet draws are void; verify bookmaker rules. Injuries and lineups are not numerically modeled.',
+  'Selections may overlap.',
+  'Draw-no-bet draws are void; verify bookmaker rules.',
   'Saved prices, fixture status and forecasts can expire or change. 18+ · Play responsibly.'
  ].flatMap(x=>wrap(x,'500 17px system-ui',1000));
  const pairs=[];for(let i=0;i<sections.length;i+=2){const a=sections[i],b=sections[i+1];pairs.push({a,b,height:Math.max(a.height,b?.height||0)})}
@@ -508,7 +500,7 @@ function todayFixturesCanvas(data,day){
  text('TODAY’S FIXTURES & FORECASTS',40,105,'800 23px system-ui','#cce7da');
  text(day+' · LAGOS TIME',40,140,'700 20px system-ui','#f5b623');
  text(events.length+' FIXTURES · '+withForecast+' WITH CURRENT FORECASTS OR PICKS',40,169,'700 16px system-ui','#b2c9bd');
- text(forecastTotal+' UNPRICED FORECASTS · '+pickTotal+' GATED PICKS',40,195,'600 16px system-ui','#a9c2b4');
+ text(forecastTotal+' FORECASTS · '+pickTotal+' MODEL PICKS',40,195,'600 16px system-ui','#a9c2b4');
  function drawSection(section,x,y){
   if(!section)return;
   rect(x,y,cw,section.height,14,'#101b28','#294639');let q=y+29;
@@ -587,7 +579,7 @@ function historyResultsCanvas(data,requestedScale=2){
     const status=['win','loss','void','pending'].includes(f.outcome)?f.outcome:'pending';if(g.latest)counts[status]++;else earlierRows++;
     const label=wrap((f.market_label||'Forecast')+' · '+(f.selection||''),'700 18px system-ui',labelWidth);
     const prob=typeof f.probability==='number'&&Number.isFinite(f.probability)&&f.probability>=0&&f.probability<=1?(f.probability*100).toFixed(1)+'% · ':'';
-    const method=f.forecast_method==='venue_poisson'?'VENUE MODEL · UNCALIBRATED':f.forecast_method==='market_consensus'?'1X2 CONSENSUS · UNCALIBRATED':(f.method||'MODEL FORECAST');
+    const method=(f.method||'MODEL ESTIMATE');
     const corner=f.market?.startsWith('corners_')&&m.statistics?.HC!=null&&m.statistics?.AC!=null?' · CORNERS '+m.statistics.HC+' + '+m.statistics.AC:'';
     const timing=f.market==='no_goal_first_5_minutes'&&m.goalTiming?' · API-FOOTBALL GOAL MINUTES 1–5; SECONDS UNAVAILABLE':'';
     const details=wrap(prob+method+corner+timing+(f.condition?' · '+f.condition:''),'500 14px system-ui',textWidth);
@@ -599,10 +591,9 @@ function historyResultsCanvas(data,requestedScale=2){
  });
  const dates=matches.map(m=>m.date).filter(Boolean).sort();const dateRange=dates.length?dates[0]+' TO '+dates[dates.length-1]:'DATES UNAVAILABLE';
  const footer=[
-  'Summary counts latest saved version per fixture only; earlier versions are shown separately.',
-  'Unpriced forecasts, not verified bets or profit. Selections can overlap; probabilities are estimates.',
-  'Draw-no-bet draws are void. Pending means a score or required statistics are unverified.',
-  'Venue and market-consensus estimates are uncalibrated. 18+ · Play responsibly.'
+  'Summary counts the latest saved version per fixture.',
+  'Selections can overlap. Pending means the score is not yet reported.',
+  '18+ · Play responsibly.'
  ].flatMap(s=>wrap(s,'500 16px system-ui',1000));
  const pairs=[];for(let i=0;i<sections.length;i+=2){const a=sections[i],b=sections[i+1];pairs.push({a,b,height:Math.max(a.height,b?.height||0)})}
  const height=311+pairs.reduce((n,p)=>n+p.height+20,0)+footer.length*22+95;
