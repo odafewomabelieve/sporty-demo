@@ -85,6 +85,7 @@
   <div class="tabs">
     <button class="tab on" id="tabbtn-cut">CUT A SLIP</button>
     <button class="tab" id="tabbtn-build">BUILD CODE 🎟️</button>
+    <button class="tab" id="tabbtn-bank">BANKROLL 💰</button>
   </div>
 
   <div id="tab-cut">
@@ -121,6 +122,22 @@
       <button class="go" id="gen">Generate code 🎟️</button>
     </div>
     <div class="muted" style="margin-top:10px">Pick one pick per game (1 = home win, X = draw, 2 = away win). Green badge na our model strong pick.</div>
+  </div>
+
+  <div id="tab-bank" class="hide">
+    <div class="card">
+      <div style="font-weight:900;letter-spacing:.06em;font-size:16px;color:#00e571">WEEKLY BUDGET GUARD 🔒</div>
+      <div class="muted" style="margin-top:6px">Enter the money wey you set aside for betting this week. The guard go split am, size every stake from our win chance, and hold you to the rules.</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center">
+        <input id="bbudget" type="number" min="100" step="100" placeholder="Weekly budget ₦ e.g. 5000" style="flex:1;min-width:180px;background:#0a0e13;border:1px solid rgba(0,229,113,.35);border-radius:10px;color:#e6edf3;padding:10px 12px;font-weight:700">
+        <select id="bslips" style="background:#0a0e13;border:1px solid rgba(0,229,113,.35);border-radius:10px;color:#e6edf3;padding:10px 8px;font-weight:700"></select>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap" id="bmodes"></div>
+      <div id="bslipchip" class="hide" style="margin-top:10px;font-size:12px;color:#9fb0ba">🎫 e go use the <b id="bslipn">0</b> game(s) for the slip wey dey screen — our win chance go size each stake.</div>
+      <button class="go" id="bplan" style="margin-top:12px;width:100%">Plan my week 💰</button>
+      <div class="muted" id="bstatus" style="margin-top:8px"></div>
+    </div>
+    <div id="bresults"></div>
   </div>
 
   <div id="result" class="hide">
@@ -252,6 +269,8 @@
 
   /* ---------- result card (shared by both tabs) ---------- */
   function fillResult(r, totalOdds, nLegs, skipNote) {
+    window.__bankLegs = (r && r.legs) ? r.legs : null;
+    window.__bankCode = (r && r.shareCode) || (window.__bankCode || null);
     document.getElementById('newcode').textContent = r.shareCode;
     document.getElementById('newodds').textContent = totalOdds;
     document.getElementById('newlegs').textContent = nLegs;
@@ -321,17 +340,18 @@
   var PB_LBL = {strong:'STRONG', ok:'OKAY', weak:'WEAK'};
   var PICK_LBL = {'1':'1', '2':'X', '3':'2'};
 
-  document.getElementById('tabbtn-cut').addEventListener('click', function() {
-    this.classList.add('on'); document.getElementById('tabbtn-build').classList.remove('on');
-    show(document.getElementById('tab-cut'), true); show(document.getElementById('tab-build'), false);
+  var tabIds = ['cut', 'build', 'bank'];
+  function setTab(which) {
+    tabIds.forEach(function(t) {
+      document.getElementById('tabbtn-' + t).classList.toggle('on', t === which);
+      show(document.getElementById('tab-' + t), t === which);
+    });
     show(result, false);
-  });
-  document.getElementById('tabbtn-build').addEventListener('click', function() {
-    this.classList.add('on'); document.getElementById('tabbtn-cut').classList.remove('on');
-    show(document.getElementById('tab-build'), true); show(document.getElementById('tab-cut'), false);
-    show(result, false);
-    loadCatalog();
-  });
+    if (which === 'bank') bankOpen();
+  }
+  document.getElementById('tabbtn-cut').addEventListener('click', function() { setTab('cut'); });
+  document.getElementById('tabbtn-build').addEventListener('click', function() { setTab('build'); loadCatalog(); });
+  document.getElementById('tabbtn-bank').addEventListener('click', function() { setTab('bank'); });
 
   function fmtKo(ms) {
     var d = new Date(ms);
@@ -438,6 +458,144 @@
       })
       .catch(function() { document.getElementById('gen').disabled = false; bstatus.textContent = 'Network wahala. Try again.'; });
   });
+
+  /* ---------- bankroll tab: weekly budget guard ---------- */
+  var API = 'https://sporty-backend-4bz5.onrender.com';
+  var bstate = { mode: 'balanced' };
+  var MODE_LBL = { safe: '🐢 SAFE', balanced: '⚖️ BALANCED', bold: '🔥 BOLD' };
+  var MODE_DESC = { safe: 'small steady stakes, 2 slips max a day', balanced: 'half-Kelly stakes, 3 slips a day', bold: 'bigger swings, 4 slips a day' };
+  var bbudget = document.getElementById('bbudget'), bslips = document.getElementById('bslips'),
+      bmodesEl = document.getElementById('bmodes'), bstatusEl = document.getElementById('bstatus'),
+      bresults = document.getElementById('bresults'), bslipchip = document.getElementById('bslipchip');
+  for (var i = 1; i <= 14; i++) {
+    var o = document.createElement('option'); o.value = i;
+    o.textContent = i + (i === 1 ? ' slip' : ' slips'); if (i === 5) o.selected = true;
+    bslips.appendChild(o);
+  }
+  Object.keys(MODE_LBL).forEach(function(m) {
+    var b = document.createElement('button'); b.className = 'ghost'; b.dataset.m = m;
+    b.style.cssText = 'padding:8px 14px;border-radius:999px;font-weight:800;font-size:12px';
+    b.textContent = MODE_LBL[m]; b.title = MODE_DESC[m];
+    b.addEventListener('click', function() { bstate.mode = m; paintModes(); });
+    bmodesEl.appendChild(b);
+  });
+  function paintModes() {
+    Array.prototype.forEach.call(bmodesEl.children, function(b) {
+      var on = b.dataset.m === bstate.mode;
+      b.style.background = on ? 'rgba(0,229,113,.18)' : 'transparent';
+      b.style.color = on ? '#00e571' : '#9fb0ba';
+      b.style.border = '1px solid ' + (on ? 'rgba(0,229,113,.55)' : 'rgba(159,176,186,.3)');
+    });
+  }
+  try {
+    var sv = JSON.parse(localStorage.getItem('bankGuard') || '{}');
+    if (sv.budget) bbudget.value = sv.budget;
+    if (sv.mode) bstate.mode = sv.mode;
+    if (sv.slips) bslips.value = sv.slips;
+  } catch (e) {}
+  paintModes();
+  function bankOpen() {
+    var legs = window.__bankLegs || [];
+    bslipchip.classList.toggle('hide', !legs.length);
+    if (legs.length) document.getElementById('bslipn').textContent = legs.length;
+    refreshWeek();
+  }
+  function money(n) { return '₦' + (Math.round(n * 100) / 100).toLocaleString(); }
+  function refreshWeek() {
+    fetch(API + '/api/bankroll/week').then(function(r) { return r.json(); }).then(function(j) {
+      if (j && j.week !== undefined) { window.__week = j; paintTracker(); }
+    }).catch(function() {});
+  }
+  function bar(pct, color) {
+    return '<div style="height:10px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden"><div style="height:100%;width:' + Math.min(100, Math.max(0, pct)) + '%;background:' + color + ';border-radius:6px"></div></div>';
+  }
+  function paintTracker() {
+    var w = window.__week; if (!w) return;
+    var pct = w.budget > 0 ? (w.staked / w.budget * 100) : 0;
+    var col = pct >= 100 ? '#f0a92e' : '#00e571';
+    var h = '<div class="card" style="margin-top:12px">';
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><b style="color:#f2f6f8">THIS WEEK · ' + w.mode_name + '</b><span style="font-size:12px;color:#9fb0ba">' + w.week + '</span></div>';
+    h += '<div style="margin-top:10px;display:flex;justify-content:space-between;font-size:13px"><span>spent <b style="color:#e6edf3">' + money(w.staked) + '</b></span><span>left <b style="color:#00e571">' + money(w.remaining) + '</b></span></div>';
+    h += '<div style="margin:8px 0">' + bar(pct, col) + '</div>';
+    h += '<div style="font-size:12px;color:#9fb0ba">discipline meter</div>' + bar(w.discipline_score, w.discipline_score >= 70 ? '#00e571' : '#f0a92e');
+    h += '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:#9fb0ba">'
+      + '<span>slips <b style="color:#e6edf3">' + w.slips + '</b></span>'
+      + '<span>won <b style="color:#00e571">' + w.wins + '</b></span>'
+      + '<span>cut <b style="color:#f0a92e">' + w.losses + '</b></span>'
+      + '<span>net <b style="color:' + (w.net >= 0 ? '#00e571' : '#f0a92e') + '">' + money(w.net) + '</b></span>'
+      + '<span>streak ' + w.streak_won + 'W/' + w.streak_lost + 'L</span></div>';
+    (w.alerts || []).forEach(function(a) { h += '<div style="margin-top:8px;font-size:12px;color:#f0a92e">⚠️ ' + a + '</div>'; });
+    h += '</div>';
+    var old = document.getElementById('btracker');
+    if (old) old.outerHTML = h;
+    else { var d = document.createElement('div'); d.id = 'btracker'; d.innerHTML = h; bresults.appendChild(d); }
+  }
+  document.getElementById('bplan').addEventListener('click', function() {
+    var budget = parseFloat(bbudget.value);
+    if (!(budget >= 100)) { bstatusEl.textContent = 'Enter your weekly budget first (at least ₦100).'; return; }
+    bstatusEl.textContent = 'i dey size the stakes…';
+    document.getElementById('bplan').disabled = true;
+    fetch(API + '/api/bankroll/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ budget: budget, mode: bstate.mode, slips_per_week: parseInt(bslips.value, 10), legs: window.__bankLegs || [] }) })
+      .then(function(r) { return r.json().then(function(j) { return { code: r.status, j: j }; }); })
+      .then(function(r) {
+        document.getElementById('bplan').disabled = false;
+        if (r.code !== 200) { bstatusEl.textContent = r.j && r.j.error || 'No gree plan. Try again.'; return; }
+        bstatusEl.textContent = '';
+        try { localStorage.setItem('bankGuard', JSON.stringify({ budget: budget, mode: bstate.mode, slips: bslips.value })); } catch (e) {}
+        window.__plan = r.j; window.__week = r.j.week;
+        paintPlan(r.j); paintTracker();
+      })
+      .catch(function() { document.getElementById('bplan').disabled = false; bstatusEl.textContent = 'Network wahala. Try again.'; });
+  });
+  function paintPlan(p) {
+    var h = '';
+    (p.warnings || []).forEach(function(w) {
+      h += '<div class="card" style="margin-top:12px;border-color:rgba(240,169,46,.5)"><span style="color:#f0a92e;font-weight:800">⚠️ ' + w + '</span></div>';
+    });
+    if (p.legs_used) {
+      var s = p.slip;
+      h += '<div class="card" style="margin-top:12px">';
+      h += '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b style="color:#f2f6f8">THE WHOLE TICKET</b><span style="font-size:12px;color:#9fb0ba">odds ' + s.total_odds + ' · win chance ' + Math.round(s.win_chance * 100) + '%</span></div>';
+      h += '<div style="margin-top:8px;font-size:20px;font-weight:900;color:#00e571">stake ' + money(s.stake) + '</div>';
+      h += '<div style="font-size:12px;color:#9fb0ba">if e land: ' + money(s.potential_win) + ' · expected value ' + money(s.expected_value) + (s.expected_value > 0 ? ' ✅' : ' ⚠️') + '</div>';
+      h += '<div style="margin-top:10px;font-size:12px;color:#77828c">Singles alternative — play each game separate:</div>';
+      p.singles.forEach(function(g) {
+        h += '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:8px;font-size:13px;flex-wrap:wrap">'
+          + '<span style="color:#e6edf3">' + g.home + ' v ' + g.away + ' · ' + g.pick + ' @' + g.odds + '</span>'
+          + '<span><b style="color:' + (g.stake ? '#00e571' : '#f0a92e') + '">' + (g.stake ? money(g.stake) : 'skip') + '</b></span></div>'
+          + '<div style="font-size:11px;color:#77828c;margin-top:2px">' + g.note + '</div>';
+      });
+      h += '</div>';
+    }
+    var d = p.discipline;
+    h += '<div class="card" style="margin-top:12px">';
+    h += '<b style="color:#f2f6f8">DISCIPLINE RULES 🔒</b>';
+    h += '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px"><span>daily loss cap <b style="color:#f0a92e">' + money(d.daily_cap) + '</b></span><span>max slips/day <b style="color:#e6edf3">' + d.max_slips_day + '</b></span><span>per-slip stake <b style="color:#00e571">' + money(p.unit_stake) + '</b></span></div>';
+    d.rules.forEach(function(r) { h += '<div style="font-size:12px;color:#9fb0ba;margin-top:6px">• ' + r + '</div>'; });
+    h += '</div>';
+    if (p.legs_used && p.slip.stake > 0) {
+      h += '<div class="card" style="margin-top:12px"><b style="color:#f2f6f8">YOU DON PLAY AM?</b><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">';
+      h += '<button class="go" id="blogwon" style="flex:1;min-width:130px">✅ e land</button>';
+      h += '<button class="ghost" id="bloglost" style="flex:1;min-width:130px">❌ e cut</button></div>';
+      h += '<div class="muted" style="margin-top:6px;font-size:12px">log am make the tracker hold you accountable.</div></div>';
+    }
+    bresults.innerHTML = h;
+    var lw = document.getElementById('blogwon'), ll = document.getElementById('bloglost');
+    if (lw) lw.addEventListener('click', function() { blog('won', p.slip.potential_win); });
+    if (ll) ll.addEventListener('click', function() { blog('lost', 0); });
+  }
+  function blog(result, payout) {
+    var p = window.__plan; if (!p) return;
+    fetch(API + '/api/bankroll/log', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stake: p.slip.stake, result: result, payout: payout, mode: p.mode }) })
+      .then(function(r) { return r.json(); })
+      .then(function(j) {
+        if (j && j.week !== undefined) { window.__week = j; paintTracker(); }
+        bstatusEl.textContent = result === 'won' ? 'Logged ✅ the tracker don update.' : 'Logged ❌ the tracker don update.';
+      })
+      .catch(function() { bstatusEl.textContent = 'Network wahala. Try again.'; });
+  }
 })();
 </script>
 </body>
