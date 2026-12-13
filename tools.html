@@ -108,6 +108,16 @@
         <input id="bbudget" type="number" min="100" step="100" placeholder="Weekly budget ₦ e.g. 5000" style="flex:1;min-width:180px;background:#0a0e13;border:1px solid rgba(0,229,113,.35);border-radius:10px;color:#e6edf3;padding:10px 12px;font-weight:700">
         <select id="bslips" style="background:#0a0e13;border:1px solid rgba(0,229,113,.35);border-radius:10px;color:#e6edf3;padding:10px 8px;font-weight:700"></select>
       </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+        <div style="flex:1;min-width:150px">
+          <div style="font-size:11px;color:#77828c;font-weight:700;letter-spacing:.06em;margin-bottom:4px">PROFIT TARGET % 🎯 <span style="font-weight:400;letter-spacing:0">stop when you don gain</span></div>
+          <input id="bprofit" type="number" min="5" max="300" step="5" value="30" style="width:100%;background:#0a0e13;border:1px solid rgba(0,229,113,.35);border-radius:10px;color:#e6edf3;padding:8px 12px;font-weight:700">
+        </div>
+        <div style="flex:1;min-width:150px">
+          <div style="font-size:11px;color:#77828c;font-weight:700;letter-spacing:.06em;margin-bottom:4px">LOSS STOP % 🛑 <span style="font-weight:400;letter-spacing:0">stop when you don lose</span></div>
+          <input id="bloss" type="number" min="10" max="100" step="5" value="50" style="width:100%;background:#0a0e13;border:1px solid rgba(0,229,113,.35);border-radius:10px;color:#e6edf3;padding:8px 12px;font-weight:700">
+        </div>
+      </div>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap" id="bmodes"></div>
       <div id="bslipchip" class="hide" style="margin-top:10px;font-size:12px;color:#9fb0ba">🎫 e go use the <b id="bslipn">0</b> game(s) for the slip wey dey screen — our win chance go size each stake.</div>
       <button class="go" id="bplan" style="margin-top:12px;width:100%">Plan my week 💰</button>
@@ -122,6 +132,13 @@
       <div style="margin:10px 0"><code id="newcode"></code></div>
       <div class="odds-line">Total odds: <b id="newodds"></b> · <span id="newlegs"></span> games kept</div>
       <div style="margin-top:8px"><a id="sharelink" target="_blank">Open am for SportyBet</a> · <a href="#" id="copylink">copy code</a></div>
+      <div id="paycalc" style="margin-top:14px;border:1px solid rgba(240,169,46,.4);border-radius:12px;padding:12px 14px;background:rgba(240,169,46,.06)">
+        <div style="font-weight:800;letter-spacing:.06em;font-size:12px;color:#f0a92e">TEST YOUR STAKE 💰</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+          <input id="pcstake" type="number" min="0" step="50" placeholder="Stake ₦ e.g. 500" style="flex:1;min-width:150px;background:#0a0e13;border:1px solid rgba(240,169,46,.45);border-radius:10px;color:#e6edf3;padding:9px 12px;font-weight:700">
+          <div id="pcout" style="font-size:14px;font-weight:800;color:#f2f6f8">put stake, i go show you wetin e fit pay</div>
+        </div>
+      </div>
       <div id="sharecard" style="margin-top:12px;display:flex;align-items:center;gap:12px;border:1px solid rgba(0,229,113,.45);border-radius:14px;padding:12px 14px;background:linear-gradient(135deg,rgba(0,229,113,.18),rgba(0,229,113,.04));cursor:pointer;max-width:360px;box-shadow:0 0 22px rgba(0,229,113,.18)">
         <div style="width:46px;height:60px;border-radius:9px;background:linear-gradient(160deg,#00e571,#062a17);border:1px solid rgba(0,229,113,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;color:#04120a;font-size:9px;letter-spacing:.06em;line-height:1.25;flex:none">SLIP<br>CARD</div>
         <div>
@@ -161,6 +178,17 @@
     a.href = r.shareURL || 'https://www.sportybet.com/ng/?bookingCode=' + r.shareCode;
     a.textContent = 'Open am for SportyBet';
     document.getElementById('skippednote').textContent = skipNote || '';
+    window.__calcOdds = parseFloat(totalOdds) || 0;
+    window.__calcChance = null;
+    if (r && r.legs) {
+      var ch = 1;
+      var hasProb = false;
+      r.legs.forEach(function(l) { var p = parseFloat(l.prob); if (p > 0) { ch *= p; hasProb = true; } else { ch *= 1 / (parseFloat(l.odds) || 1); } });
+      if (hasProb) window.__calcChance = ch;
+    }
+    var pi = document.getElementById('pcstake');
+    pi.value = '';
+    document.getElementById('pcout').textContent = 'put stake, i go show you wetin e fit pay';
   }
 
   document.getElementById('sharecard').addEventListener('click', function() {
@@ -210,6 +238,17 @@
     }, 'image/png');
   });
 
+  document.getElementById('pcstake').addEventListener('input', function() {
+    var s = parseFloat(document.getElementById('pcstake').value);
+    var out = document.getElementById('pcout');
+    if (!(s > 0)) { out.textContent = 'put stake, i go show you wetin e fit pay'; return; }
+    var odds = window.__calcOdds || 0;
+    if (!(odds > 1)) { out.textContent = 'generate code first, then come back.'; return; }
+    var ret = s * odds;
+    var msg = '₦' + (Math.round(s * 100) / 100).toLocaleString() + ' stake → ' + '₦' + (Math.round(ret * 100) / 100).toLocaleString() + ' if e land';
+    if (window.__calcChance) msg += ' (' + Math.round(window.__calcChance * 1000) / 10 + '% chance)';
+    out.textContent = msg;
+  });
   document.getElementById('copylink').addEventListener('click', function(e) {
     e.preventDefault();
     var t = document.getElementById('newcode').textContent;
@@ -347,8 +386,8 @@
   /* ---------- bankroll tab: weekly budget guard ---------- */
   var API = 'https://sporty-backend-4bz5.onrender.com';
   var bstate = { mode: 'balanced' };
-  var MODE_LBL = { safe: '🐢 SAFE', balanced: '⚖️ BALANCED', bold: '🔥 BOLD' };
-  var MODE_DESC = { safe: 'small steady stakes, 2 slips max a day', balanced: 'half-Kelly stakes, 3 slips a day', bold: 'bigger swings, 4 slips a day' };
+  var MODE_LBL = { safe: '🐢 SAFE', balanced: '⚖️ BALANCED', bold: '🔥 BOLD', aggressive: '🚀 AGGRESSIVE' };
+  var MODE_DESC = { safe: 'small steady stakes, 2 slips max a day', balanced: 'half-Kelly stakes, 3 slips a day', bold: 'bigger swings, 4 slips a day', aggressive: 'full-send stakes, 6 slips a day — e go spend deep into the budget' };
   var bbudget = document.getElementById('bbudget'), bslips = document.getElementById('bslips'),
       bmodesEl = document.getElementById('bmodes'), bstatusEl = document.getElementById('bstatus'),
       bresults = document.getElementById('bresults'), bslipchip = document.getElementById('bslipchip');
@@ -421,7 +460,7 @@
     bstatusEl.textContent = 'i dey size the stakes…';
     document.getElementById('bplan').disabled = true;
     fetch(API + '/api/bankroll/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ budget: budget, mode: bstate.mode, slips_per_week: parseInt(bslips.value, 10), legs: window.__bankLegs || [] }) })
+      body: JSON.stringify({ budget: budget, mode: bstate.mode, slips_per_week: parseInt(bslips.value, 10), profit_target_pct: parseFloat(document.getElementById('bprofit').value) || 30, loss_stop_pct: parseFloat(document.getElementById('bloss').value) || 50, legs: window.__bankLegs || [] }) })
       .then(function(r) { return r.json().then(function(j) { return { code: r.status, j: j }; }); })
       .then(function(r) {
         document.getElementById('bplan').disabled = false;
@@ -457,6 +496,7 @@
     h += '<div class="card" style="margin-top:12px">';
     h += '<b style="color:#f2f6f8">DISCIPLINE RULES 🔒</b>';
     h += '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px"><span>daily loss cap <b style="color:#f0a92e">' + money(d.daily_cap) + '</b></span><span>max slips/day <b style="color:#e6edf3">' + d.max_slips_day + '</b></span><span>per-slip stake <b style="color:#00e571">' + money(p.unit_stake) + '</b></span></div>';
+    h += '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:13px"><span>profit target <b style="color:#00e571">' + (d.profit_target || 30) + '% of budget</b></span><span>loss stop <b style="color:#f0a92e">' + (d.loss_stop || 50) + '% of budget</b></span></div>';
     d.rules.forEach(function(r) { h += '<div style="font-size:12px;color:#9fb0ba;margin-top:6px">• ' + r + '</div>'; });
     h += '</div>';
     if (p.legs_used && p.slip.stake > 0) {
