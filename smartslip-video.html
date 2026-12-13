@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<title>Smart Slip · Sporty Analytics</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0d1117; color:#e6edf3; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding:16px; max-width:720px; margin:0 auto; }
+  h1 { font-size:20px; margin:8px 0 2px; }
+  .sub { color:#8b949e; font-size:13px; margin-bottom:14px; }
+  .row { display:flex; gap:8px; margin-bottom:12px; }
+  input[type=text] { flex:1; padding:10px 12px; border-radius:10px; border:1px solid #30363d; background:#161b22; color:#e6edf3; font-size:16px; text-transform:uppercase; }
+  button { padding:10px 14px; border-radius:10px; border:0; font-weight:600; cursor:pointer; }
+  .go { background:#238636; color:#fff; }
+  .ghost { background:#21262d; color:#e6edf3; border:1px solid #30363d; }
+  .warn { background:#9e6a03; color:#fff; }
+  .card { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:12px; margin-bottom:12px; }
+  .leg { display:flex; gap:10px; align-items:flex-start; padding:10px 8px; border-bottom:1px solid #21262d; }
+  .leg:last-child { border-bottom:0; }
+  .leg input { margin-top:5px; }
+  .t { font-weight:600; }
+  .meta { color:#8b949e; font-size:12px; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:99px; font-size:11px; font-weight:700; margin-left:6px; }
+  .strong { background:#1a7f37; color:#fff; }
+  .ok { background:#21262d; color:#8b949e; }
+  .weak { background:#b62324; color:#fff; }
+  .started { background:#9e6a03; color:#fff; }
+  .noscore { background:#30363d; color:#e6edf3; }
+  .prob { font-variant-numeric: tabular-nums; font-weight:700; white-space:nowrap; margin-left:auto; }
+  .sum { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+  .chip { padding:4px 10px; border-radius:99px; background:#21262d; font-size:12px; }
+  #result code { background:#0d1117; border:1px dashed #30363d; padding:8px 12px; border-radius:10px; font-size:18px; letter-spacing:2px; }
+  .muted { color:#8b949e; font-size:12px; }
+  a { color:#58a6ff; }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+  <h1>Smart Slip</h1>
+  <div class="sub">Enter a SportyBet code: the games go load with win probability. Cut the weak legs, then build fresh official code wey you fit share.</div>
+
+  <div class="row">
+    <input id="code" type="text" placeholder="e.g. Z9RHBQ" maxlength="16" autocomplete="off">
+    <button class="go" id="go">Load games</button>
+  </div>
+  <div class="muted">SportyBet dey live now. Bet9ja dey follow soon.</div>
+
+  <div id="status" class="muted hide"></div>
+
+  <div id="legs" class="hide">
+    <div class="sum" id="summary"></div>
+    <div class="row">
+      <button class="warn" id="cutweak">Cut the weak ones</button>
+      <button class="ghost" id="keepall">Keep all</button>
+    </div>
+    <div class="card" id="leglist"></div>
+    <div class="row">
+      <button class="go" id="build">Build new code</button>
+    </div>
+    <div class="muted">Untick any game you no want. Games wey never start need attention too (we no dey score wetin we no get data for, you go decide am yourself).</div>
+  </div>
+
+  <div id="result" class="hide">
+    <div class="card">
+      <div>New SportyBet code 👇</div>
+      <div style="margin:10px 0"><code id="newcode"></code></div>
+      <div>Total odds: <b id="newodds"></b> · <span id="newlegs"></span> games kept</div>
+      <div style="margin-top:8px"><a id="sharelink" target="_blank">Open am for SportyBet</a> · <a href="#" id="copylink">copy code</a></div>
+    </div>
+    <div class="muted" id="skippednote"></div>
+  </div>
+
+  <div class="card" style="margin-top:22px">
+    <div style="margin-bottom:10px">📺 Watch how e dey work — 1 minute guide</div>
+    <video controls playsinline preload="none" poster="smartslip-howto-poster.jpg" style="width:100%;max-width:560px;border-radius:10px;display:block;background:#000">
+      <source src="smartslip-howto.mp4" type="video/mp4">
+      Your browser no support video.
+    </video>
+  </div>
+
+<script>
+(function () {
+  var code = document.getElementById('code'), legsEl = document.getElementById('legs'),
+      list = document.getElementById('leglist'), status = document.getElementById('status'),
+      sum = document.getElementById('summary'), result = document.getElementById('result'),
+      cutoff = 0.42, legs = [], S = null;
+  function show(el, on) { el.classList.toggle('hide', !on); }
+  function busy(msg) { show(status, true); status.textContent = msg || ''; }
+
+  function verdictBadge(l) {
+    var cls = {strong:'strong', ok:'ok', weak:'weak', started:'started'}[l.verdict] || 'noscore';
+    var label = {strong:'STRONG', ok:'OKAY', weak:'WEAK', started:'DON START'}[l.verdict];
+    if (l.verdict === 'no score') label = l.started ? 'DON START' : 'NO SCORE';
+    return '<span class="badge ' + cls + '">' + label + '</span>';
+  }
+
+  function draw() {
+    sum.innerHTML = '';
+    var n = legs.filter(function(l){ return l.checked; }).length;
+    var counts = {weak:0, started:0, noscore:0};
+    legs.forEach(function(l){ if (l.verdict==='weak') counts.weak++;
+      else if (l.verdict==='started'|| (l.verdict==='no score'&&l.started)) counts.started++;
+      else if (l.verdict==='no score') counts.noscore++; });
+    sum.innerHTML = '<span class="chip">' + legs.length + ' games</span>' +
+      '<span class="chip">' + n + ' keep</span>' +
+      (counts.weak ? '<span class="chip">' + counts.weak + ' weak</span>' : '') +
+      (counts.started ? '<span class="chip">' + counts.started + ' don start</span>' : '') +
+      (counts.noscore ? '<span class="chip">' + counts.noscore + ' no score</span>' : '');
+    list.innerHTML = legs.map(function(l, i) {
+      var keep = l.started ? false : l.checked;
+      return '<label class="leg"><input type="checkbox" data-i="' + i + '"' + (keep ? ' checked' : '') +
+        (l.started ? ' disabled' : '') + '>' +
+        '<div><div class="t">' + l.home + ' vs ' + l.away + verdictBadge(l) + '</div>' +
+        '<div class="meta">' + (l.league || '') + ' · ' + (l.market_desc || ('market ' + l.marketId)) +
+        ' · ' + (l.pick || '') + ' @ ' + (l.odds || '?') +
+        (l.score_basis === 'market-implied' ? ' · market-implied score' : '') +
+        (l.verdict === 'no score' && !l.started ? ' · we no get data for this league' : '') + '</div></div>' +
+        '<div class="prob">' + (l.prob != null ? (l.prob * 100).toFixed(0) + '%' : '–') + '</div></label>';
+    }).join('');
+    list.querySelectorAll('input[type=checkbox]').forEach(function(cb) {
+      cb.addEventListener('change', function() {
+        legs[+cb.dataset.i].checked = cb.checked; drawCounts();
+      });
+    });
+  }
+  function drawCounts() {
+    var n = legs.filter(function(l){ return !l.started && l.checked; }).length;
+    var chips = sum.querySelectorAll('.chip');
+    if (chips[1]) chips[1].textContent = n + ' keep';
+  }
+
+  document.getElementById('go').addEventListener('click', load);
+  code.addEventListener('keydown', function(e) { if (e.key === 'Enter') load(); });
+
+  function load() {
+    var c = code.value.trim().toUpperCase();
+    if (!c) { busy('Enter the code first.'); return; }
+    show(result, false); show(legsEl, false); busy('Loading the games…');
+    fetch('https://sporty-backend-4bz5.onrender.com/api/booking/analyze', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ provider:'sportybet', code:c }) })
+      .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
+      .then(function(r) {
+        if (r.code !== 200) { busy(r.j && r.j.error || 'No gree load. Try again.'); return; }
+        S = r.j; legs = (r.j.legs || []).map(function(l){ return Object.assign({checked:true}, l); });
+        legs.forEach(function(l){ l.checked = !(l.verdict === 'weak'); });  // weak ones pre-unticked
+        cutoff = (r.j.summary && r.j.summary.weak_cut) || cutoff;
+        busy(''); show(legsEl, true); draw();
+      })
+      .catch(function(){ busy('Network wahala. Try again.'); });
+  }
+
+  document.getElementById('cutweak').addEventListener('click', function() {
+    legs.forEach(function(l){ if (l.verdict === 'weak') l.checked = false; });
+    draw();
+  });
+  document.getElementById('keepall').addEventListener('click', function() {
+    legs.forEach(function(l){ if (!l.started) l.checked = true; });
+    draw();
+  });
+
+  document.getElementById('build').addEventListener('click', function() {
+    var keep = []; legs.forEach(function(l, i){ if (!l.started && l.checked) keep.push(i); });
+    if (!keep.length) { busy('Pick at least one game.'); return; }
+    show(result, false); busy('Building fresh code…');
+    fetch('https://sporty-backend-4bz5.onrender.com/api/booking/build', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ provider:'sportybet', code:S.code, keep:keep }) })
+      .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
+      .then(function(r) {
+        if (r.code !== 200) { busy(r.j && r.j.error || 'No gree build. Try again.'); return; }
+        busy('');
+        var prod = 1, n = 0;
+        legs.forEach(function(l, i) { if (!l.started && l.checked && l.odds) { prod *= parseFloat(l.odds) || 1; n++; } });
+        document.getElementById('newcode').textContent = r.j.shareCode;
+        document.getElementById('newodds').textContent = prod.toFixed(2);
+        document.getElementById('newlegs').textContent = n;
+        var a = document.getElementById('sharelink');
+        a.href = r.j.shareURL || 'https://www.sportybet.com/ng/?bookingCode=' + r.j.shareCode;
+        a.textContent = 'Open am for SportyBet';
+        document.getElementById('skippednote').textContent =
+          (r.j.skipped && r.j.skipped.length) ? ('SportyBet no accept ' + r.j.skipped.length + ' leg(s) — market don close.') : '';
+        show(result, true);
+      })
+      .catch(function(){ busy('Network wahala. Try again.'); });
+  });
+
+  document.getElementById('copylink').addEventListener('click', function(e) {
+    e.preventDefault();
+    var t = document.getElementById('newcode').textContent;
+    if (navigator.clipboard) navigator.clipboard.writeText(t);
+  });
+})();
+</script>
+</body>
+</html>
