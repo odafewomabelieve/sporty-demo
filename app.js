@@ -363,7 +363,7 @@ function schedulePickExpiry(){
 async function refreshData(){
  if(refreshing)return;
  refreshing=true;lastChecked=Date.now();
- try{const r=await fetch(API_BASE+'/api/fixtures');if(!r.ok)throw new Error('The fixtures service is unavailable.');state.data=await r.json();state.error=null;schedulePickExpiry()}
+ try{const r=await fetch(API_BASE+'/api/fixtures');if(!r.ok)throw new Error('The fixtures service is unavailable.');state.data=await r.json();state.error=null;schedulePickExpiry();try{localStorage.setItem('sportyFixturesCache',JSON.stringify(state.data))}catch(e){}}
  catch(e){state.error='Could not update the feed. Showing saved data where available.';if(!state.data||!state.data.events||!state.data.events.length)state.data=STATIC_DATA;}
  finally{
   refreshing=false;if(!(state.tab==='slip'&&document.activeElement?.id==='stake'))render();
@@ -380,6 +380,7 @@ if(sharedResultsDate&&/^\d{4}-\d{2}-\d{2}$/.test(sharedResultsDate)){state.tab='
 if(new URLSearchParams(location.search).get('match')&&!sharedResultsDate&&!sharedResultsAll)state.day='all';
 const sharedFixtureDate=new URLSearchParams(location.search).get('fixturesDate');
 if(sharedFixtureDate&&/^\d{4}-\d{2}-\d{2}$/.test(sharedFixtureDate)&&!sharedResultsDate&&!sharedResultsAll){state.tab='board';state.day='date:'+sharedFixtureDate}
+try{const _fx=localStorage.getItem('sportyFixturesCache');if(_fx&&!state.data){state.data=JSON.parse(_fx);schedulePickExpiry()}}catch(e){}
 render();refreshData();
 // Refreshes read local snapshots only; upstream collection is scheduled server-side.
 // Refreshes read the local server only, not the football provider.
