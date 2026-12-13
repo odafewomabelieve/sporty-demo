@@ -253,6 +253,48 @@ function recordView(){
  return header()+`<div class="section"><div><h1>Track <span class="green">record</span></h1><p class="small muted">Every saved pick, settled against reported final scores</p></div><span class="small mono muted">${settled} settled</span></div><div class="card record-hero"><div class="label green">SETTLED PICK RECORD</div>${rate}${hero}${summary}<div class="footnote">Based on ${s.fixtures} fixture${s.fixtures===1?'':'s'} with saved forecasts. Only picks saved before kickoff count. A void is not a loss; pending picks are not counted as losses.</div></div>${daysCard}<div class="footer">Every number here comes from saved pre-kickoff forecasts on this site. Results update automatically as reported finals come in. 18+ · Play responsibly.</div>`;
 }
 
+
+async function gameSubmitForm(){
+ const name=document.querySelector('#game-name'),phone=document.querySelector('#game-phone');
+ if(!name||!phone)return;
+ const picks={};
+ for(const sel of document.querySelectorAll('select.gsel')){const id=sel.dataset.gm;picks[id]=picks[id]||{};picks[id][sel.dataset.side]=Number(sel.value)}
+ if(!name.value.trim()){state.gameNote='Enter your name first.';render();return}
+ if(!phone.value.trim()){state.gameNote='Enter the phone number wey go receive the airtime.';render();return}
+ const btn=document.querySelector('[data-action=game-submit]');if(btn)btn.disabled=true;
+ try{
+  const r=await fetch(API_BASE+'/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.value.trim(),phone:phone.value.trim(),picks})});
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.error||'Entry no go through. Try again.');
+  try{localStorage.setItem('sportyGame-'+(state.game?.roundId||j.roundId||''),JSON.stringify({name:name.value.trim(),phone:phone.value.trim()}))}catch(e){}
+  state.gameNote=null;await loadGame();
+ }catch(e){state.gameNote=e.message;if(btn)btn.disabled=false;render()}
+}
+async function loadGame(){try{const r=await fetch(API_BASE+'/api/game');if(!r.ok)throw new Error('Game feed is not connected yet. Refresh in a moment.');state.game=await r.json();state.gameError=null}catch(e){state.gameError=e.message}if(state.tab==='game')render()}
+function gameReceipt(roundId){try{return JSON.parse(localStorage.getItem('sportyGame-'+roundId)||'null')}catch(e){return null}}
+function gameView(){
+ const data=state.game;
+ if(state.gameError&&!data)return header()+`<div class="section"><div><h1>Airtime <span class="green">game</span></h1></div></div><div class="card notice">${esc(state.gameError)}</div>`;
+ if(!data)return header()+`<div class="section"><div><h1>Airtime <span class="green">game</span></h1></div></div><div class="card notice">Loading the game…</div>`;
+ if(!data.roundId)return header()+`<div class="section"><div><h1>Airtime <span class="green">game</span></h1><p class="small muted">Free to play · no staking</p></div></div><div class="card notice">No game round is running yet. The next round opens soon, right here.</div>`;
+ const receipt=gameReceipt(data.roundId);
+ const entered=!!receipt;
+ const closes=dateTime(data.closesAt);
+ const head=header()+`<div class="section"><div><h1>Airtime <span class="green">game</span></h1><p class="small muted">Exact score challenge · free to play</p></div><span class="small mono muted">${data.entries} ${data.entries===1?'entry':'entries'}</span></div>`;
+ const prize=`<div class="card"><div class="label green">THE PRIZE</div><div class="row" style="margin-top:8px"><div><strong style="font-size:18px">₦1,000 airtime each · top 3</strong><div class="small muted">Predict the exact score for every match. Exact score correct = 3 points, right winner or draw = 1 point. Highest points carry the airtime.</div></div></div><div class="footnote">Round closes ${esc(closes)} Lagos time. One entry per phone number. Free to play, nothing to stake. 18+.</div></div>`;
+ if(!data.matches.length)return head+prize+`<div class="card notice">The next round is being set up. Check back shortly.</div>`;
+ if(data.closed||entered){
+  const rows=(data.leaderboard||[]).map((e,i)=>{const win=data.winners&&data.winners.some(w=>w.phone===e.phone);const pts=e.points==null?'pending':e.points;return `<div class="game-row"><div class="row"><div class="rank"><span class="rankno">${win?'🏆':(i+1)}</span><div class="grow"><div class="rank-title">${esc(e.name)}</div><div class="small muted">${e.settled} of ${data.matches.length} matches settled</div></div></div><b class="mono ${pts==='pending'?'muted':win?'green':''}">${esc(String(pts))}</b></div></div>`}).join('');
+  const winnersNote=data.winners&&data.winners.length?`<div class="banner">Winners are in. Top 3 carry ₦1,000 airtime each, and the numbers go get their airtime direct. Congrats!</div>`:
+   data.closed?`<div class="banner">Round don close. Scores dey settle as final results come in; winners show here once every match finish.</div>`:
+   `<div class="banner">Your entry don enter for this round ✓ We go contact you here if you make top 3.</div>`;
+  const yourEntry=receipt?`<div class="small muted" style="margin-top:8px">Your entry: ${esc(receipt.name)} · ${esc(receipt.phone)}</div>`:'';
+  return head+prize+winnersNote+yourEntry+`<div class="card"><h2 style="font-size:18px;font-weight:800;color:#fff;margin:0 0 10px">Leaderboard</h2>${rows||'<div class="small muted">No entries yet.</div>'}<div class="footnote">Exact score correct = 3 points · right winner or draw = 1 point · ties break by earliest entry.</div></div>`;
+ }
+ const cards=data.matches.map(m=>`<div class="card"><div class="card-top small"><span class="badge">Exact score</span><span class="muted">${esc(dateTime(m.kickoff))}</span></div><div class="teams"><div class="team">${esc(m.home)}</div><span class="vs">VS</span><div class="team">${esc(m.away)}</div></div><div class="row"><span class="small muted">Your prediction</span><div class="row" style="gap:8px"><select class="gsel" data-gm="${esc(m.eventId)}" data-side="h" aria-label="${esc(m.home)} goals">${[0,1,2,3,4,5,6,7,8,9].map(n=>`<option ${n===1?'selected':''}>${n}</option>`).join('')}</select><span class="muted">–</span><select class="gsel" data-gm="${esc(m.eventId)}" data-side="a" aria-label="${esc(m.away)} goals">${[0,1,2,3,4,5,6,7,8,9].map(n=>`<option ${n===1?'selected':''}>${n}</option>`).join('')}</select></div></div></div>`).join('');
+ return head+prize+`<div class="stack">${cards}</div><div class="card"><h2 style="font-size:18px;font-weight:800;color:#fff;margin:0 0 10px">Your details</h2><label class="small muted" for="game-name">Name</label><input class="gin" id="game-name" type="text" maxlength="40" autocomplete="name" placeholder="Your name"><label class="small muted" for="game-phone" style="margin-top:10px">Phone number (airtime goes here)</label><input class="gin" id="game-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="08031234567"><div style="margin-top:14px"><button class="btn" data-action="game-submit">Enter the round</button></div><div class="footnote">Free to play. One entry per phone number. If you make top 3 when every match settle, we load ₦1,000 airtime on the number you enter.</div>${state.gameNote?`<div class="share-note" role="status">${esc(state.gameNote)}</div>`:''}</div>`;
+}
+
 async function loadResults(){try{const r=await fetch(API_BASE+'/api/results');if(!r.ok)throw new Error('Could not load saved forecast results.');state.results=await r.json();state.resultsError=null}catch(e){if(STATIC_RESULTS){state.results=STATIC_RESULTS;state.resultsError=null}else{state.resultsError=e.message}}if(state.tab==='results')render()}
 function placeholder(which){return header()+board()}
 async function loadResearch(){try{const r=await fetch(API_BASE+'/api/research');if(r.ok)state.research=await r.json()}catch(e){}}
@@ -260,8 +302,8 @@ function render(){
  if(state.tab==='wall'||state.tab==='lab')state.tab='board';
  // Preserve expanded history while cache refreshes replace the view.
  for(const details of app.querySelectorAll('details[data-history-key]'))state.openHistory[details.dataset.historyKey]=details.open;
- app.innerHTML=(state.tab==='board'?board():state.tab==='top'?renderTop():state.tab==='slip'?slip():state.tab==='results'?renderResults():state.tab==='record'?recordView():placeholder(state.tab))+shareModal();
- nav.innerHTML=[['board','Board'],['top','Top 20'],['record','Record'],['results','Results'],['slip',`Slip (${state.slip.length})`]].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
+ app.innerHTML=(state.tab==='board'?board():state.tab==='top'?renderTop():state.tab==='slip'?slip():state.tab==='results'?renderResults():state.tab==='record'?recordView():state.tab==='game'?gameView():placeholder(state.tab))+shareModal();
+ nav.innerHTML=[['board','Board'],['top','Top 20'],['record','Record'],['results','Results'],['game','Game'],['slip',`Slip (${state.slip.length})`]].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
  if(state.shareId)refreshSharePreview();
 }
 document.addEventListener('click',e=>{
@@ -270,7 +312,8 @@ document.addEventListener('click',e=>{
  if(action.startsWith('share-')){handleShare(action,eventId,value);return}
  if(action==='details'){state.openDetails[fixture]=!state.openDetails[fixture];if(state.openDetails[fixture]){if(!state.details[fixture])loadDetails(fixture,lookup)}render();return}
  if(action==='retryDetails'){loadDetails(fixture,lookup);return}
- if(action==='tab'){state.tab=value;if(value==='results'||value==='record')loadResults();window.scrollTo(0,0)}
+ if(action==='game-submit'){gameSubmitForm();return}
+if(action==='tab'){state.tab=value;if(value==='results'||value==='record')loadResults();if(value==='game')loadGame();window.scrollTo(0,0)}
  else if(action==='results-filter')state.resultsFilter=value;
  else if(action==='results-refresh')loadResults();
 else if(action==='results-date'){state.tab='results';state.resultsFilter=value;render();window.scrollTo(0,0)}
