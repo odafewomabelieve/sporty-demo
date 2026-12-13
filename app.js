@@ -237,6 +237,22 @@ function renderResults(){
  }).join('');
  return header()+`<div class="section"><div><h1>Prediction <span class="green">Results</span></h1><p class="small muted">Latest saved pre-kickoff forecasts · Lagos time</p></div></div><div class="banner">Outcomes settle against reported final results as they come in; unclear scores stay pending. A void is not a loss.</div>${monitorWarning?`<div class="banner"><strong>${data.footballIssue?'Results notice:':'Results update paused:'}</strong> ${esc(monitorWarning)}</div>`:''}<div class="chips"><button class="chip ${state.resultsFilter==='today'?'active':''}" data-action="results-filter" data-value="today">Today · ${esc(data.today||lagosDate(Date.now()))}</button><button class="chip ${(state.resultsFilter==='yesterday'||state.resultsFilter===data.yesterday)?'active':''}" data-action="results-filter" data-value="yesterday">Yesterday · ${esc(data.yesterday)}</button><button class="chip ${state.resultsFilter==='all'?'active':''}" data-action="results-filter" data-value="all">All saved history</button>${!['all','yesterday','today'].includes(state.resultsFilter)&&state.resultsFilter!==data.yesterday?`<button class="chip active" data-action="results-filter" data-value="${esc(state.resultsFilter)}">Shared date · ${esc(state.resultsFilter)}</button>`:''}<button class="chip" data-action="results-refresh">Refresh results</button></div>${summary}${historyShareCard}<div class="grid">${cards||'<div class="card notice">No reported final results for this period yet.</div>'}</div><div class="footer">${esc(data.note)} Results update automatically as reported finals come in.</div><div class="card results-share-card"><h2 style="font-size:20px;font-weight:800;color:#fff;margin:0">Share yesterday’s results</h2><p class="small muted">All ${yesterdayMatches.length} saved ${yesterdayMatches.length===1?'fixture':'fixtures'} for ${esc(data.yesterday)} in one image, including wins, losses and pending outcomes.</p><div class="share-actions"><button class="btn" data-action="share-results-open" ${yesterdayMatches.length?'':'disabled'}>Share image</button><button class="btn secondary" data-action="share-results-download" ${yesterdayMatches.length?'':'disabled'}>Download PNG</button></div>${yesterdayMatches.length?'':'<div class="footnote">No saved forecasts for yesterday to share yet.</div>'}${state.resultsShareNote?`<div class="share-note" role="status">${esc(state.resultsShareNote)}</div>`:''}${saveHelp('daily:'+data.yesterday)}</div>`;
 }
+
+function parseResultDay(s){const t=String(s||'');let m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];m=t.match(/^(\d{2})-(\d{2})-(\d{2})/);if(m)return '20'+m[3]+'-'+m[2]+'-'+m[1];return null}
+function trackStats(data){const s={win:0,loss:0,void:0,pending:0,fixtures:0,days:new Map()};for(const m of(data?.matches||[])){if(!m.forecasts||!m.forecasts.length)continue;s.fixtures++;const day=parseResultDay(m.date||m.kickoff);const counts={win:0,loss:0,void:0,pending:0};for(const f of m.forecasts){const o=['win','loss','void','pending'].includes(f.outcome)?f.outcome:'pending';counts[o]++;s[o]++}if(day&&(counts.win||counts.loss)){const d=s.days.get(day)||{win:0,loss:0};d.win+=counts.win;d.loss+=counts.loss;s.days.set(day,d)}}const settled=s.win+s.loss;s.rate=settled?Math.round(s.win/settled*100):null;return s}
+function recordView(){
+ const data=state.results;
+ if(!data)return `<div class="card notice">Loading the record…</div>`;
+ const s=trackStats(data),settled=s.win+s.loss;
+ const days=[...s.days.entries()].sort((a,b)=>a[0]<b[0]?1:-1).slice(0,10);
+ const dayChips=days.map(([d,c])=>`<button class="chip" data-action="results-date" data-value="${esc(d)}">${esc(d)} · ${c.win}W ${c.loss}L</button>`).join('');
+ const summary=`<div class="results-summary"><span><b class="green">${s.win}</b> wins</span><span><b class="result-loss">${s.loss}</b> losses</span><span><b>${s.void}</b> voids</span><span><b class="gold">${s.pending}</b> pending</span></div>`;
+ const hero=settled?`<div class="small muted">of settled picks won</div>`:'';
+ const rate=settled?`<div class="record-rate">${s.rate}%</div>`:'';
+ const daysCard=days.length?`<div class="card"><h2 style="font-size:18px;font-weight:800;color:#fff;margin:0 0 10px">Recent settled days</h2><div class="chips" style="margin-bottom:0">${dayChips}</div><div class="footnote">Tap a day to see every pick and how it finished.</div></div>`:`<div class="card notice">No settled days yet. The record builds as reported final scores come in.</div>`;
+ return header()+`<div class="section"><div><h1>Track <span class="green">record</span></h1><p class="small muted">Every saved pick, settled against reported final scores</p></div><span class="small mono muted">${settled} settled</span></div><div class="card record-hero"><div class="label green">SETTLED PICK RECORD</div>${rate}${hero}${summary}<div class="footnote">Based on ${s.fixtures} fixture${s.fixtures===1?'':'s'} with saved forecasts. Only picks saved before kickoff count. A void is not a loss; pending picks are not counted as losses.</div></div>${daysCard}<div class="footer">Every number here comes from saved pre-kickoff forecasts on this site. Results update automatically as reported finals come in. 18+ · Play responsibly.</div>`;
+}
+
 async function loadResults(){try{const r=await fetch(API_BASE+'/api/results');if(!r.ok)throw new Error('Could not load saved forecast results.');state.results=await r.json();state.resultsError=null}catch(e){if(STATIC_RESULTS){state.results=STATIC_RESULTS;state.resultsError=null}else{state.resultsError=e.message}}if(state.tab==='results')render()}
 function placeholder(which){return header()+board()}
 async function loadResearch(){try{const r=await fetch(API_BASE+'/api/research');if(r.ok)state.research=await r.json()}catch(e){}}
@@ -244,8 +260,8 @@ function render(){
  if(state.tab==='wall'||state.tab==='lab')state.tab='board';
  // Preserve expanded history while cache refreshes replace the view.
  for(const details of app.querySelectorAll('details[data-history-key]'))state.openHistory[details.dataset.historyKey]=details.open;
- app.innerHTML=(state.tab==='board'?board():state.tab==='top'?renderTop():state.tab==='slip'?slip():state.tab==='results'?renderResults():placeholder(state.tab))+shareModal();
- nav.innerHTML=[['board','Board'],['top','Top 20'],['results','Results'],['slip',`Slip (${state.slip.length})`]].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
+ app.innerHTML=(state.tab==='board'?board():state.tab==='top'?renderTop():state.tab==='slip'?slip():state.tab==='results'?renderResults():state.tab==='record'?recordView():placeholder(state.tab))+shareModal();
+ nav.innerHTML=[['board','Board'],['top','Top 20'],['record','Record'],['results','Results'],['slip',`Slip (${state.slip.length})`]].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
  if(state.shareId)refreshSharePreview();
 }
 document.addEventListener('click',e=>{
@@ -254,9 +270,10 @@ document.addEventListener('click',e=>{
  if(action.startsWith('share-')){handleShare(action,eventId,value);return}
  if(action==='details'){state.openDetails[fixture]=!state.openDetails[fixture];if(state.openDetails[fixture]){if(!state.details[fixture])loadDetails(fixture,lookup)}render();return}
  if(action==='retryDetails'){loadDetails(fixture,lookup);return}
- if(action==='tab'){state.tab=value;if(value==='results')loadResults();window.scrollTo(0,0)}
+ if(action==='tab'){state.tab=value;if(value==='results'||value==='record')loadResults();window.scrollTo(0,0)}
  else if(action==='results-filter')state.resultsFilter=value;
  else if(action==='results-refresh')loadResults();
+else if(action==='results-date'){state.tab='results';state.resultsFilter=value;render();window.scrollTo(0,0)}
  else if(action==='day')state.day=value;
  else if(action==='league')state.league=value;
  else if(action==='phase')state.phase=value;
