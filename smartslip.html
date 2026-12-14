@@ -26,6 +26,7 @@
   .leg input { margin-top:5px; }
   .t { font-weight:600; }
   .meta { color:#8b949e; font-size:12px; }
+  .reason { color:#9aa4b2; font-size:11px; line-height:1.35; margin-top:3px; }
   .badge { display:inline-block; padding:1px 8px; border-radius:99px; font-size:11px; font-weight:700; margin-left:6px; }
   .strong { background:#1a7f37; color:#fff; }
   .ok { background:#21262d; color:#8b949e; }
@@ -141,7 +142,8 @@
         '<div class="meta">' + (l.league || '') + ' · ' + (l.market_desc || ('market ' + l.marketId)) +
         ' · ' + (l.pick || '') + ' @ ' + (l.odds || '?') +
         (l.score_basis === 'market-implied' ? ' · market-implied score' : '') +
-        (l.verdict === 'no score' && !l.started ? ' · we no get data for this league' : '') + '</div></div>' +
+        (l.verdict === 'no score' && !l.started ? ' · we no get data for this league' : '') + '</div>' +
+        (l.reason ? '<div class="reason">' + l.reason + '</div>' : '') + '</div>' +
         '<div class="prob">' + (l.prob != null ? (l.prob * 100).toFixed(0) + '%' : '–') + '</div></label>';
     }).join('');
     list.querySelectorAll('input[type=checkbox]').forEach(function(cb) {
