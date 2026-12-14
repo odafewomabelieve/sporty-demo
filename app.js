@@ -192,13 +192,25 @@ function card(e){
  const movement=(e.oddsMovement||[]).filter(x=>x.bookmaker===opts[0]?.book).slice(0,3).map(x=>`${esc(x.name)} ${price(x.previous)} → ${price(x.current)}`).join(' · ');
  return `<article class="card" data-event-card="${esc(e.id)}"><div class="card-top small"><span class="badge mono">${esc(e.leagueName)}</span><span class="muted mono">${esc(when)}</span></div><div class="small ${status==='finished'?'muted':'gold'}" style="margin-top:10px">${esc(statusText(e))}</div><div class="teams"><div class="team">${esc(e.home_team)}</div><span class="${score?'gold mono':'vs'}">${score?esc(score):'VS'}</span><div class="team">${esc(e.away_team)}</div></div><div class="odds-box"><div class="odds-head"><span class="label gold">Match winner · 1X2</span><span class="small muted">${opts.length?esc(opts[0].book):'No 1X2 prices'}</span></div><div class="odds-grid">${opts.map(o=>`<button class="odd ${selected?.name===o.name?'selected':''}" data-action="pick" data-event="${esc(e.id)}" data-name="${esc(o.name)}" ${canPick?'':'disabled title="Selections disabled after scheduled kickoff"'}><span class="small muted">${o.name===e.home_team?'Home':o.name===e.away_team?'Away':'Draw'}</span><strong class="mono">${price(o.price)}</strong></button>`).join('')||'<span class="muted small">Odds unavailable</span>'}</div></div>${predictionCard(e)}<div class="footnote">${scoreInfo}<br>${opts.length?'Bookmaker updated: '+esc(dateTime(opts[0]?.updated))+' · '+(e.cacheStale?'Older odds':'Odds updated '+esc(dateTime(e.cacheFetchedAt))):'No 1X2 prices stored for this fixture yet.'}<br>${movement?'Saved price movement: '+movement+'<br>':''}${opts.length&&staleQuote(opts[0].updated)?'<span class="gold">Price is over an hour old. Double-check the bookmaker before you bet.</span><br>':''}${!opts.length?'No 1X2 prices available right now.':canPick?'Choose an outcome to add it to your slip.':'Odds may no longer be available after kickoff.'}</div><button class="btn secondary" style="margin-top:12px" data-action="details" data-fixture="${esc(e.id)}" data-lookup="${e.footballId?'fb-'+e.footballId:esc(e.id)}">${state.openDetails[e.id]?'Hide match data':'Match data & more odds'}</button> <button class="btn" style="margin-top:12px" data-action="share-open" data-event="${esc(e.id)}">Share image</button>${state.openDetails[e.id]?renderDetails(e):''}</article>`;
 }
+
+function dedupeEvents(list){
+ const best=new Map(),order=[];
+ const score=e=>((e.bookmakers||[]).length*10)+(e.prediction?2:0)+(e.footballId?1:0)+(e.scoreData?1:0);
+ for(const e of list||[]){
+  const k=[e.home_team,e.away_team,e.commence_time].map(x=>String(x||'').trim().toLowerCase()).join('|');
+  if(!best.has(k)){best.set(k,e);order.push(e)}
+  else{const prev=best.get(k);if(score(e)>score(prev)){const i=order.indexOf(prev);order[i]=e;best.set(k,e)}}
+ }
+ return order;
+}
+function dedupeData(d){if(d&&d.events)d.events=dedupeEvents(d.events);return d}
 function board(){
  const data=state.data, events=data?.events||[];
- const visible=events.filter(e=>!['finished','played'].includes(matchStatus(e))&&dayMatch(e)&&(state.league==='all'||e.sport_key===state.league)&&(state.phase==='all'||matchStatus(e)===state.phase)).sort((a,b)=>{const order={inplay:0,upcoming:1,unknown:2,played:3,finished:4};const diff=order[matchStatus(a)]-order[matchStatus(b)];if(diff)return diff;const dt=new Date(a.commence_time)-new Date(b.commence_time);return matchStatus(a)==='finished'?-dt:dt});
+ const visible=events.filter(e=>!['finished','played'].includes(matchStatus(e))&&dayMatch(e)&&(state.league==='all'||state.league.split(',').includes(e.sport_key))&&(state.phase==='all'||matchStatus(e)===state.phase)).sort((a,b)=>{const order={inplay:0,upcoming:1,unknown:2,played:3,finished:4};const diff=order[matchStatus(a)]-order[matchStatus(b)];if(diff)return diff;const dt=new Date(a.commence_time)-new Date(b.commence_time);return matchStatus(a)==='finished'?-dt:dt});
  const days=[['all','All dates'],['today','Today'],['tomorrow','Tomorrow'],['weekend','Weekend']];
  if(state.day.startsWith('date:'))days.push([state.day,'Shared date · '+state.day.slice(5)]);
  const todayList=todayFixtures(data),today=lagosDate(Date.now());
- const leagues=[['all','All leagues'],...(data?.leagues||[]).map(l=>[l.key,l.name])];
+ const lgMap=new Map();for(const l of (data?.leagues||[]))lgMap.set(l.name,(lgMap.get(l.name)||[]).concat(l.key));const leagues=[['all','All leagues'],...[...lgMap].map(([n,ks])=>[ks.join(','),n])];
  const phases=[['all','All fixtures'],['upcoming','Upcoming'],['inplay','In play at update'],['unknown','Status unknown'],['played','Played (est.)']];
  return header()+dataBanner()+`<div class="chips">${days.map(([v,n])=>`<button class="chip ${state.day===v?'active':''}" data-action="day" data-value="${v}">${n}</button>`).join('')}</div><div class="chips">${leagues.map(([v,n])=>`<button class="chip ${state.league===v?'active':''}" data-action="league" data-value="${esc(v)}">${esc(n)}</button>`).join('')}</div><div class="chips">${phases.map(([v,n])=>`<button class="chip ${state.phase===v?'active':''}" data-action="phase" data-value="${v}">${n}</button>`).join('')}</div><div class="card today-share-card"><div class="row"><div><strong>Share today’s fixtures</strong><div class="small muted">${todayList.length} saved fixtures · ${esc(today)} · Lagos time</div></div><div class="share-actions" style="margin-top:0"><button class="btn" data-action="share-today-open" ${todayList.length?'':'disabled'}>Share image</button><button class="btn secondary" data-action="share-today-download" ${todayList.length?'':'disabled'}>Download PNG</button></div></div><div class="footnote">One image for today’s remaining fixtures, regardless of filters. Finished matches are in Results. Forecasts may update; the image is a snapshot.</div>${state.todayShareNote?`<div class="share-note" role="status">${esc(state.todayShareNote)}</div>`:''}${saveHelp('today:'+today)}</div><div class="section"><div><h1>Match <span class="green">Feed</span></h1><p class="small muted">Real fixtures, cached odds and scores</p></div><span class="small mono muted">${visible.length} fixtures</span></div>${visible.length?`<div class="grid">${visible.map(card).join('')}</div>`:`<div class="card notice">${state.data?'No fixtures available for these filters.':'Waiting for fixtures.'}</div>`}<div class="footer">Scores can be delayed; prices are saved snapshots, not live quotes. Times shown in Lagos time (WAT). 18+ · Bet responsibly.</div>`;
 }
@@ -320,7 +332,7 @@ function render(){
  // Preserve expanded history while cache refreshes replace the view.
  for(const details of app.querySelectorAll('details[data-history-key]'))state.openHistory[details.dataset.historyKey]=details.open;
  app.innerHTML=(state.tab==='board'?board():state.tab==='top'?renderTop():state.tab==='slip'?slip():state.tab==='results'?renderResults():state.tab==='record'?recordView():state.tab==='game'?gameView():placeholder(state.tab))+shareModal();
- nav.innerHTML=[['board','Board'],['top','Top 20'],['record','Record'],['results','Results'],['game','Game'],['slip',`Slip (${state.slip.length})`]].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
+ nav.innerHTML=[['game','Game'],['board','Board'],['top','Top 20'],['record','Record'],['results','Results'],['slip',`Slip (${state.slip.length})`]].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
  if(state.shareId)refreshSharePreview();
 }
 document.addEventListener('click',e=>{
@@ -363,7 +375,7 @@ function schedulePickExpiry(){
 async function refreshData(){
  if(refreshing)return;
  refreshing=true;lastChecked=Date.now();
- try{const r=await fetch(API_BASE+'/api/fixtures');if(!r.ok)throw new Error('The fixtures service is unavailable.');state.data=await r.json();state.error=null;schedulePickExpiry()}
+ try{const r=await fetch(API_BASE+'/api/fixtures');if(!r.ok)throw new Error('The fixtures service is unavailable.');state.data=dedupeData(await r.json());state.error=null;schedulePickExpiry()}
  catch(e){state.error='Could not update the feed. Showing saved data where available.';if(!state.data||!state.data.events||!state.data.events.length)state.data=STATIC_DATA;}
  finally{
   refreshing=false;if(!(state.tab==='slip'&&document.activeElement?.id==='stake'))render();
