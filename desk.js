@@ -89,7 +89,8 @@
     }).join('');
   }
 
-  function bigChart(ev) {
+  function bigChart(ev, W0, H0, withMa) {
+    const W = W0 || 640, H = H0 || 260, withMA = withMa !== false;
     const names = Object.keys(ev.series || {});
     if (!names.length) return '<div class="muted small">Odds history never started for this match yet.</div>';
     const cols = { 0: '#00e571', 1: '#9aa7b5', 2: '#ff6b6b' };
@@ -99,14 +100,19 @@
     }));
     (Object.keys(ev.fair || {})).forEach(n => all.push(ev.fair[n]));
     const lo = Math.min(...all) - 0.1, hi = Math.max(...all) + 0.1;
-    const W = 640, H = 260, span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
-    const X = t => ((t - t0) / span * (W - 60) + 45).toFixed(1);
-    const Y = p => (H - 28 - (p - lo) / rng * (H - 60)).toFixed(1);
+    const span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
+    const padL = 45, padR = 12, padT = 16, padB = 24;
+    const tset = new Set();
+    names.forEach(n => (ev.series[n] || []).forEach(pt => tset.add(pt.t)));
+    const single = tset.size <= 1;
+    const X = t => single ? (padL + (W - padL - padR) * 0.4).toFixed(1)
+      : ((t - t0) / span * (W - padL - padR) + padL).toFixed(1);
+    const Y = p => (H - padB - (p - lo) / rng * (H - padB - padT)).toFixed(1);
     let grid = '', i;
     for (i = 0; i <= 3; i++) {
       const p = lo + rng * i / 3;
-      grid += '<line x1="45" x2="' + (W - 12) + '" y1="' + Y(p) + '" y2="' + Y(p) + '" stroke="#1d2733" stroke-width="1"/>' +
-        '<text x="40" y="' + (Number(Y(p)) + 3) + '" fill="#8b98a8" font-size="10" text-anchor="end" font-family="monospace">' + p.toFixed(2) + '</text>';
+      grid += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(p) + '" y2="' + Y(p) + '" stroke="#1d2733" stroke-width="1"/>' +
+        '<text x="' + (padL - 5) + '" y="' + (Number(Y(p)) + 3) + '" fill="#8b98a8" font-size="10" text-anchor="end" font-family="monospace">' + p.toFixed(2) + '</text>';
     }
     let body = '';
     names.forEach((n, idx) => {
@@ -117,8 +123,10 @@
       const last = pts[pts.length - 1];
       body += '<circle cx="' + X(last.t) + '" cy="' + Y(last.p) + '" r="3.5" fill="' + (cols[idx] || '#9aa7b5') + '"/>';
       const short = n === ev.home ? 'Home' : n === ev.away ? 'Away' : 'Draw';
-      body += '<text x="' + (Number(X(last.t)) + 7) + '" y="' + (Number(Y(last.p)) + 4) + '" fill="' + (cols[idx] || '#9aa7b5') + '" font-size="11" font-family="monospace">' + price(last.p) + '</text>';
-      if (maOn && pts.length >= 3) {
+      if (Number(X(last.t)) < W - padR - 40) {
+        body += '<text x="' + (Number(X(last.t)) + 7) + '" y="' + (Number(Y(last.p)) + 4) + '" fill="' + (cols[idx] || '#9aa7b5') + '" font-size="11" font-family="monospace">' + price(last.p) + '</text>';
+      }
+      if (withMA && pts.length >= 3) {
         const w = Math.min(4, pts.length - 1);
         const ma = pts.map((_, i) => {
           const s = pts.slice(Math.max(0, i - w), i + 1);
@@ -130,9 +138,9 @@
     (Object.keys(ev.fair || {})).forEach(n => {
       const f = ev.fair[n];
       if (f < lo || f > hi) return;
-      body += '<line x1="45" x2="' + (W - 12) + '" y1="' + Y(f) + '" y2="' + Y(f) + '" stroke="#ffd166" stroke-width="1.3" stroke-dasharray="6 4" opacity=".9"/>';
+      body += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(f) + '" y2="' + Y(f) + '" stroke="#ffd166" stroke-width="1.3" stroke-dasharray="6 4" opacity=".9"/>';
       const short = n === ev.home ? 'Fair · Home' : n === ev.away ? 'Fair · Away' : 'Fair · Draw';
-      body += '<text x="' + (W - 12) + '" y="' + (Number(Y(f)) - 4) + '" fill="#ffd166" font-size="10" text-anchor="end" font-family="monospace">' + esc(short) + ' ' + price(f) + '</text>';
+      body += '<text x="' + (W - padR) + '" y="' + (Number(Y(f)) - 4) + '" fill="#ffd166" font-size="10" text-anchor="end" font-family="monospace">' + esc(short) + ' ' + price(f) + '</text>';
     });
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + grid + body + '</svg>';
   }
@@ -155,16 +163,26 @@
       '</article>';
   }
 
+  function ageTxt(ev) {
+    const t = ev.lastSeen || 0;
+    if (!t) return '';
+    const a = Math.max(0, Math.floor(Date.now() / 1000 - t));
+    if (a < 7200) return 'fresh';
+    if (a < 86400) return Math.round(a / 3600) + 'h old';
+    return Math.round(a / 86400) + 'd old';
+  }
   function listRow(ev, rank) {
     const bg = bestGap(ev);
+    const age = ageTxt(ev);
     return '<article class="card" style="margin-bottom:12px;cursor:pointer" data-desk-action="open" data-event="' + esc(ev.id) + '" role="button" tabindex="0">' +
       '<div class="card-top small"><span class="badge mono">' + esc(ev.league || ev.sport) + '</span>' +
-      '<span class="muted mono">' + esc(when(ev.kickoffTs)) + '</span></div>' +
-      '<div style="display:flex;align-items:center;gap:12px;margin-top:8px">' + sparkline(ev) +
-      '<div style="flex:1;min-width:0"><div class="small"><b>' + esc(ev.home) + '</b> vs <b>' + esc(ev.away) + '</b></div>' +
-      '<div style="margin-top:6px">' + valueChips(ev) + '</div></div>' +
-      (bg ? '<div class="mono gold" style="flex:none;text-align:center">' + signed(bg.g) + '%<br><span class="muted small">gap</span></div>' : '') +
-      '</div></article>';
+      '<span class="muted mono">' + esc(when(ev.kickoffTs)) + (age ? ' \u00b7 prices ' + esc(age) : '') + '</span></div>' +
+      '<div class="small" style="margin-top:8px"><b>' + esc(ev.home) + '</b> vs <b>' + esc(ev.away) + '</b>' +
+      (bg ? '<span class="mono gold" style="float:right">' + signed(bg.g) + '%</span>' : '') + '</div>' +
+      '<div style="margin-top:6px">' + bigChart(ev, 640, 120, false) + '</div>' +
+      '<div style="margin-top:6px">' + valueChips(ev) + '</div>' +
+      '<div class="muted small" style="text-align:right;margin-top:2px">full chart \u25b8</div>' +
+      '</article>';
   }
 
   function renderDesk() {
@@ -183,7 +201,7 @@
         const ev = evs.find(e => String(e.id) === String(sel));
         body = ev ? detail(ev) : '<article class="card"><div class="muted small">That match don comot from the desk window.</div><button class="btn secondary" data-desk-action="back">All matches</button></article>';
       } else {
-        body = '<div class="small muted" style="margin:4px 0 10px">Ranked by value gap: how far the market price dey above our model fair price. Tap a match for the full chart.</div>' + evs.map(listRow).join('');
+        body = '<div class="small muted" style="margin:4px 0 10px">Ranked by value gap: how far the market price dey above our model fair price. <span class="gold">green = bookmaker price</span> · <span style="color:#ffd166">gold dash = our fair price</span>. Tap a match for the full chart.</div>' + evs.map(listRow).join('');
       }
     }
     app.innerHTML = pageHead() +
