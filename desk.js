@@ -187,6 +187,23 @@
   let tvZoom = '1D';
   let tvSel = null;    // outcome the main chart line follows (user pick)
   let pickerOn = false; // match picker list open (chart hidden while picking)
+  let tool = 'cross';   // active drawing tool on the left rail
+  let watchOnly = false;
+
+  // ---- watchlist + drawings: saved on this device, per match ----
+  function loadJson(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; } catch (err) { return fallback; }
+  }
+  function saveJson(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (err) {} }
+  const watchGet = () => loadJson('fo:desk:watch', []);
+  const watchHas = id => watchGet().indexOf(String(id)) !== -1;
+  function watchToggle(id) {
+    const w = watchGet(); const s = String(id); const i = w.indexOf(s);
+    if (i === -1) w.push(s); else w.splice(i, 1);
+    saveJson('fo:desk:watch', w);
+  }
+  const drawingsGet = id => loadJson('fo:desk:draw:' + id, []);
+  const drawingsSave = (id, arr) => saveJson('fo:desk:draw:' + id, arr);
 
   // Chart height that fills the visible screen below the bars, TradingView-style.
   function chartH() {
@@ -287,12 +304,15 @@
     const span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
     const padL = 14, padR = 72, padT = 26, padB = 28;
     const plotW = W - padL - padR, plotH = H - padT - padB;
+    const drawPane = mainPts.length >= 2;
+    const paneGap = 8, paneH = 58;
+    const priceH = drawPane ? plotH - paneH - paneGap : plotH;
     const tset = new Set();
     names.forEach(n => (ev.series[n] || []).forEach(pt => tset.add(pt.t)));
     const single = tset.size <= 1;
     const X = t => single ? padL + plotW * 0.35 : padL + (t - t0) / span * plotW;
-    const Y = p => padT + plotH - (p - lo) / rng * plotH;
-    const YC = p => Math.max(padT + 3, Math.min(padT + plotH - 3, Y(p)));  // fair lines clamp to the edge, never off-chart
+    const Y = p => padT + priceH - (p - lo) / rng * priceH;
+    const YC = p => Math.max(padT + 3, Math.min(padT + priceH - 3, Y(p)));  // fair lines clamp to the edge, never off-chart
     const fx = v => Number(v).toFixed(1);
     const uid = 'tv' + (++chartUid);
     let defs = '<defs>';
@@ -307,17 +327,17 @@
       const p = lo + rng * i / ticks, y = Y(p);
       grid += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#1a222e" stroke-width="1"/>';
       grid += '<line x1="' + (padL + plotW) + '" x2="' + (padL + plotW + 5) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#3a4654" stroke-width="1"/>';
-      grid += '<text x="' + (padL + plotW + 9) + '" y="' + fx(y + 3.5) + '" fill="#9598a1" font-size="10" font-weight="600" font-family="ui-monospace,Consolas,monospace">' + p.toFixed(3) + '</text>';
+      grid += '<text x="' + (padL + plotW + 9) + '" y="' + fx(y + 3.5) + '" fill="#aeb7c2" font-size="10.5" font-weight="700" font-family="ui-monospace,Consolas,monospace">' + p.toFixed(3) + '</text>';
     }
     let vgrid = '';
     if (!single) {
       const vt = 6;
       for (let i = 0; i <= vt; i++) {
         const t = t0 + span * i / vt, x = X(t);
-        vgrid += '<line x1="' + fx(x) + '" x2="' + fx(x) + '" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="#141c26" stroke-width="1"/>';
+        vgrid += '<line x1="' + fx(x) + '" x2="' + fx(x) + '" y1="' + padT + '" y2="' + (padT + priceH) + '" stroke="#141c26" stroke-width="1"/>';
         const d = new Date(t * 1000);
         const lbl = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-        vgrid += '<text x="' + fx(x) + '" y="' + (H - 9) + '" fill="#787d8b" font-size="10" font-weight="600" text-anchor="middle" font-family="ui-monospace,Consolas,monospace">' + lbl + '</text>';
+        vgrid += '<text x="' + fx(x) + '" y="' + (H - 9) + '" fill="#8b93a1" font-size="10" font-weight="700" text-anchor="middle" font-family="ui-monospace,Consolas,monospace">' + lbl + '</text>';
       }
     }
     let body = '', tags = '', maLegendDone = false, zoneDrawn = false;
@@ -333,7 +353,7 @@
         zoneDrawn = true;
         const hot = last.p > f;
         let y1 = Math.min(YC(f), Y(last.p)), y2 = Math.max(YC(f), Y(last.p));
-        const zoneMax = plotH * 0.2;
+        const zoneMax = priceH * 0.2;
         if (y2 - y1 > zoneMax) y2 = y1 + zoneMax;
         body += '<rect x="' + padL + '" y="' + fx(y1) + '" width="' + fx(plotW) + '" height="' + fx(Math.max(2, y2 - y1)) + '" fill="' + (hot ? 'rgba(0,229,113,.09)' : 'rgba(248,113,113,.09)') + '" stroke="' + (hot ? 'rgba(0,229,113,.45)' : 'rgba(248,113,113,.45)') + '" stroke-width="1" stroke-dasharray="5 4"/>';
         body += '<text x="' + fx(padL + plotW - 8) + '" y="' + fx(Number(y1) + 13) + '" fill="' + (hot ? '#7de3a8' : '#f8a5a5') + '" font-size="9.5" font-weight="700" text-anchor="end">' + (hot ? 'FVG' : 'NO VALUE') + '</text>';
@@ -342,7 +362,7 @@
         const xy = pts.map(pt => [fx(X(pt.t)), fx(Y(pt.p))]);
         if (xy.length > 1) {
           const d = monoPath(xy);
-          const area = d + 'L' + xy[xy.length - 1][0] + ' ' + fx(padT + plotH) + 'L' + xy[0][0] + ' ' + fx(padT + plotH) + 'Z';
+          const area = d + 'L' + xy[xy.length - 1][0] + ' ' + fx(padT + priceH) + 'L' + xy[0][0] + ' ' + fx(padT + priceH) + 'Z';
           body += '<path d="' + area + '" fill="' + c + '" opacity=".06"/>';
           body += '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
           if (pts.length <= 40) pts.forEach(pt => { body += '<circle cx="' + fx(X(pt.t)) + '" cy="' + fx(Y(pt.p)) + '" r="2.6" fill="#04121c" stroke="' + c + '" stroke-width="1.4"/>'; });
@@ -396,8 +416,26 @@
     else if (mainFlat) {
       body += '<text x="' + (padL + plotW) + '" y="' + (H - 9) + '" fill="#6f7d8d" font-size="9.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">odds never move yet · new point every 15-30 min</text>';
     }
-    const tvData = JSON.stringify({ W: W, H: H, padL: padL, padT: padT, plotW: plotW, plotH: plotH, lo: lo, hi: hi });
-    return '<svg data-tv=\'' + tvData + '\' viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y">' + defs + grid + vgrid + body + tags + '</svg>';
+    if (drawPane) {
+      const py0 = padT + priceH + paneGap;
+      const deltas = [];
+      for (let i = 1; i < mainPts.length; i++) deltas.push({ t: mainPts[i].t, d: mainPts[i].p - mainPts[i - 1].p });
+      const maxAbs = Math.max.apply(null, [0.002].concat(deltas.map(x => Math.abs(x.d))));
+      const baseY = py0 + paneH - 14;
+      body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(py0 - paneGap / 2) + '" y2="' + fx(py0 - paneGap / 2) + '" stroke="#1a222e" stroke-width="1"/>';
+      body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(baseY) + '" y2="' + fx(baseY) + '" stroke="#2a3542" stroke-width="1"/>';
+      deltas.forEach((x, i) => {
+        const cx = single ? padL + plotW * 0.5 : X(x.t);
+        const pxc = single ? cx : X(i === 0 ? mainPts[0].t : deltas[i - 1].t);
+        const bw = Math.max(3, Math.abs(cx - pxc) * 0.6);
+        const bh = Math.max(1, Math.abs(x.d) / maxAbs * (paneH - 18));
+        body += '<rect x="' + fx(cx - bw / 2) + '" y="' + fx(baseY - bh) + '" width="' + fx(bw) + '" height="' + fx(bh) + '" fill="' + (x.d < 0 ? 'rgba(0,229,113,.6)' : 'rgba(248,113,113,.6)') + '" rx="1"/>';
+      });
+      body += '<text x="' + (padL + 2) + '" y="' + fx(py0 + 10) + '" fill="#8b93a1" font-size="9" font-weight="800" letter-spacing=".12em" font-family="ui-monospace,Consolas,monospace">MARKET PRESSURE</text>';
+      body += '<text x="' + (padL + plotW - 2) + '" y="' + fx(py0 + 10) + '" fill="#5a6472" font-size="9" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">\u00b1' + maxAbs.toFixed(3) + '</text>';
+    }
+    const tvData = JSON.stringify({ W: W, H: H, padL: padL, padT: padT, plotW: plotW, plotH: plotH, priceH: priceH, lo: lo, hi: hi, t0: isFinite(t0) ? t0 : 0, t1: isFinite(t1) ? t1 : 0, single: single });
+    return '<svg data-tv=\'' + tvData + '\' data-event="' + esc(ev.id) + '" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:' + (tool === 'cross' ? 'pan-y' : 'none') + '">' + defs + grid + vgrid + body + tags + '</svg>';
   }
 
   function wireCross() {
@@ -408,6 +446,19 @@
       let d = null;
       try { d = JSON.parse(svg.getAttribute('data-tv')); } catch (err) { d = null; }
       if (!d) return;
+      const evId = svg.getAttribute('data-event') || '';
+      const priceH = d.priceH || d.plotH;
+      const plotBottom = d.padT + priceH;
+      const px2t = x => d.single ? 0 : d.t0 + (x - d.padL) / d.plotW * (d.t1 - d.t0);
+      const px2p = y => d.lo + (plotBottom - y) / priceH * (d.hi - d.lo);
+      const t2px = t => d.single ? d.padL + d.plotW * 0.5 : d.padL + (t - d.t0) / Math.max(1, d.t1 - d.t0) * d.plotW;
+      const p2px = p => plotBottom - (p - d.lo) / (d.hi - d.lo) * priceH;
+      const toSvg = e => {
+        const r = svg.getBoundingClientRect();
+        return { x: (e.clientX - r.left) / r.width * d.W, y: (e.clientY - r.top) / r.height * d.H };
+      };
+      const inside = pt0 => pt0.x >= d.padL - 4 && pt0.x <= d.padL + d.plotW + 4 && pt0.y >= d.padT - 4 && pt0.y <= d.padT + d.plotH + 4;
+      // crosshair layer
       const g = document.createElementNS(NS, 'g');
       g.setAttribute('style', 'display:none;pointer-events:none');
       const vl = document.createElementNS(NS, 'line');
@@ -421,20 +472,141 @@
       bt.setAttribute('text-anchor', 'middle'); bt.setAttribute('font-family', 'ui-monospace,Consolas,monospace');
       [vl, hl, bx, bt].forEach(el => g.appendChild(el));
       svg.appendChild(g);
-      svg.addEventListener('mousemove', function (e) {
-        const r = svg.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width * d.W, y = (e.clientY - r.top) / r.height * d.H;
-        if (x < d.padL || x > d.padL + d.plotW || y < d.padT || y > d.padT + d.plotH) { g.setAttribute('style', 'display:none;pointer-events:none'); return; }
+      function crossMove(e) {
+        const pt0 = toSvg(e);
+        if (pt0.x < d.padL || pt0.x > d.padL + d.plotW || pt0.y < d.padT || pt0.y > d.padT + d.plotH) { g.setAttribute('style', 'display:none;pointer-events:none'); return; }
         g.setAttribute('style', 'pointer-events:none');
-        vl.setAttribute('x1', x); vl.setAttribute('x2', x); vl.setAttribute('y1', d.padT); vl.setAttribute('y2', d.padT + d.plotH);
-        hl.setAttribute('x1', d.padL); hl.setAttribute('x2', d.padL + d.plotW); hl.setAttribute('y1', y); hl.setAttribute('y2', y);
-        const p = d.lo + (d.padT + d.plotH - y) / d.plotH * (d.hi - d.lo);
-        const py = Math.min(Math.max(y, d.padT + 8), d.padT + d.plotH - 8);
+        vl.setAttribute('x1', pt0.x); vl.setAttribute('x2', pt0.x); vl.setAttribute('y1', d.padT); vl.setAttribute('y2', d.padT + d.plotH);
+        hl.setAttribute('x1', d.padL); hl.setAttribute('x2', d.padL + d.plotW); hl.setAttribute('y1', pt0.y); hl.setAttribute('y2', pt0.y);
+        const p = d.lo + (plotBottom - pt0.y) / priceH * (d.hi - d.lo);
+        const py = Math.min(Math.max(pt0.y, d.padT + 8), plotBottom - 8);
         bx.setAttribute('x', d.padL + d.plotW + 4); bx.setAttribute('y', py - 8);
         bt.setAttribute('x', d.padL + d.plotW + 31); bt.setAttribute('y', py + 3.5);
         bt.textContent = p.toFixed(3);
-      });
+      }
+      svg.addEventListener('mousemove', function (e) { if (tool === 'cross') crossMove(e); });
       svg.addEventListener('mouseleave', function () { g.setAttribute('style', 'display:none;pointer-events:none'); });
+      // drawings layer: saved on this device, per match
+      const arr = drawingsGet(evId);
+      const g2 = document.createElementNS(NS, 'g');
+      svg.appendChild(g2);
+      function addLine(x1, y1, x2, y2, color, w, dash) {
+        const l = document.createElementNS(NS, 'line');
+        l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+        l.setAttribute('stroke', color); l.setAttribute('stroke-width', w); l.setAttribute('stroke-linecap', 'round');
+        if (dash) l.setAttribute('stroke-dasharray', dash);
+        g2.appendChild(l);
+      }
+      function renderDrawings() {
+        while (g2.firstChild) g2.removeChild(g2.firstChild);
+        arr.forEach(dr => {
+          if (dr.type === 'trend' && dr.pts.length === 2) {
+            addLine(t2px(dr.pts[0].t), p2px(dr.pts[0].p), t2px(dr.pts[1].t), p2px(dr.pts[1].p), '#58a6ff', 2);
+          } else if (dr.type === 'ray') {
+            addLine(d.padL, p2px(dr.pts[0].p), d.padL + d.plotW, p2px(dr.pts[0].p), '#f6c344', 1.6, '6 4');
+          } else if (dr.type === 'free' && dr.pts.length > 1) {
+            const pl = document.createElementNS(NS, 'polyline');
+            pl.setAttribute('points', dr.pts.map(pt => t2px(pt.t).toFixed(1) + ',' + p2px(pt.p).toFixed(1)).join(' '));
+            pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#b48cff'); pl.setAttribute('stroke-width', '2');
+            pl.setAttribute('stroke-linecap', 'round'); pl.setAttribute('stroke-linejoin', 'round');
+            g2.appendChild(pl);
+          } else if (dr.type === 'box' && dr.pts.length === 2) {
+            const r2 = document.createElementNS(NS, 'rect');
+            r2.setAttribute('x', Math.min(t2px(dr.pts[0].t), t2px(dr.pts[1].t)));
+            r2.setAttribute('y', Math.min(p2px(dr.pts[0].p), p2px(dr.pts[1].p)));
+            r2.setAttribute('width', Math.abs(t2px(dr.pts[1].t) - t2px(dr.pts[0].t)));
+            r2.setAttribute('height', Math.abs(p2px(dr.pts[1].p) - p2px(dr.pts[0].p)));
+            r2.setAttribute('fill', 'rgba(88,166,255,.10)'); r2.setAttribute('stroke', '#58a6ff');
+            r2.setAttribute('stroke-width', '1.4'); r2.setAttribute('stroke-dasharray', '5 4');
+            g2.appendChild(r2);
+          } else if (dr.type === 'text' && dr.text) {
+            const tx = document.createElementNS(NS, 'text');
+            tx.setAttribute('x', t2px(dr.pts[0].t) + 4); tx.setAttribute('y', p2px(dr.pts[0].p) - 4);
+            tx.setAttribute('fill', '#ffd166'); tx.setAttribute('font-size', '11'); tx.setAttribute('font-weight', '700');
+            tx.textContent = dr.text;
+            g2.appendChild(tx);
+          }
+        });
+      }
+      renderDrawings();
+      let draft = null, preview = null;
+      function mkPreview(type) {
+        if (type === 'box') {
+          const r2 = document.createElementNS(NS, 'rect');
+          r2.setAttribute('fill', 'rgba(88,166,255,.10)'); r2.setAttribute('stroke', '#58a6ff');
+          r2.setAttribute('stroke-width', '1.4'); r2.setAttribute('stroke-dasharray', '5 4');
+          return r2;
+        }
+        const pl = document.createElementNS(NS, 'polyline');
+        pl.setAttribute('fill', 'none');
+        pl.setAttribute('stroke', type === 'ray' ? '#f6c344' : type === 'free' ? '#b48cff' : '#58a6ff');
+        pl.setAttribute('stroke-width', '2'); pl.setAttribute('stroke-linecap', 'round');
+        return pl;
+      }
+      function updatePreview(pv, dr) {
+        if (dr.type === 'box' && dr.pts.length === 2) {
+          pv.setAttribute('x', Math.min(t2px(dr.pts[0].t), t2px(dr.pts[1].t)));
+          pv.setAttribute('y', Math.min(p2px(dr.pts[0].p), p2px(dr.pts[1].p)));
+          pv.setAttribute('width', Math.abs(t2px(dr.pts[1].t) - t2px(dr.pts[0].t)));
+          pv.setAttribute('height', Math.abs(p2px(dr.pts[1].p) - p2px(dr.pts[0].p)));
+        } else if (dr.type === 'ray') {
+          pv.setAttribute('points', d.padL + ',' + p2px(dr.pts[0].p) + ' ' + (d.padL + d.plotW) + ',' + p2px(dr.pts[0].p));
+        } else {
+          pv.setAttribute('points', dr.pts.map(pt => t2px(pt.t).toFixed(1) + ',' + p2px(pt.p).toFixed(1)).join(' '));
+        }
+      }
+      function commit(dr) { arr.push(dr); drawingsSave(evId, arr); renderDrawings(); }
+      function makeText(pt0) {
+        const holder = svg.parentNode;
+        if (!holder) return;
+        const r = svg.getBoundingClientRect();
+        const inp = document.createElement('input');
+        inp.setAttribute('placeholder', 'type note, press Enter');
+        inp.style.cssText = 'position:absolute;background:#0d1218;color:#ffd166;border:1px solid #ffd166;border-radius:6px;font-size:12px;padding:3px 8px;z-index:9;max-width:70%';
+        inp.style.left = (pt0.x / d.W * r.width) + 'px';
+        inp.style.top = (pt0.y / d.H * r.height - 26) + 'px';
+        holder.appendChild(inp);
+        inp.focus();
+        let done = false;
+        function close2() {
+          if (done) return; done = true;
+          const v = inp.value.trim();
+          if (v) commit({ type: 'text', pts: [{ t: px2t(pt0.x), p: px2p(pt0.y) }], text: v });
+          if (inp.parentNode) inp.parentNode.removeChild(inp);
+        }
+        inp.addEventListener('keydown', ev2 => { if (ev2.key === 'Enter') { ev2.preventDefault(); close2(); } });
+        inp.addEventListener('blur', close2);
+      }
+      svg.addEventListener('pointerdown', function (e) {
+        if (tool === 'cross' || tool === 'undo') return;
+        const pt0 = toSvg(e);
+        if (!inside(pt0)) return;
+        if (tool === 'text') { e.preventDefault(); makeText(pt0); return; }
+        if (tool === 'ray') { e.preventDefault(); commit({ type: 'ray', pts: [{ t: px2t(pt0.x), p: px2p(pt0.y) }] }); return; }
+        e.preventDefault();
+        draft = { type: tool, pts: [{ t: px2t(pt0.x), p: px2p(pt0.y) }] };
+        preview = mkPreview(tool);
+        svg.appendChild(preview);
+        updatePreview(preview, draft);
+      });
+      svg.addEventListener('pointermove', function (e) {
+        if (!draft || !preview) return;
+        const pt0 = toSvg(e);
+        if (!inside(pt0)) return;
+        e.preventDefault();
+        const p2 = { t: px2t(pt0.x), p: px2p(pt0.y) };
+        if (draft.type === 'free') draft.pts.push(p2); else draft.pts[1] = p2;
+        updatePreview(preview, draft);
+      });
+      svg.addEventListener('pointerup', function (e) {
+        if (!draft) return;
+        e.preventDefault();
+        if ((draft.type === 'trend' || draft.type === 'box') && draft.pts.length === 2) commit(draft);
+        else if (draft.type === 'free' && draft.pts.length > 1) commit(draft);
+        if (preview && preview.parentNode) preview.parentNode.removeChild(preview);
+        preview = null; draft = null;
+      });
+      svg.addEventListener('pointercancel', function () { draft = null; if (preview && preview.parentNode) preview.parentNode.removeChild(preview); preview = null; });
     });
   }
 
@@ -466,10 +638,16 @@
     const chTxt = ch == null ? '' : '<span style="color:' + (ch >= 0 ? '#00e571' : '#ff6b6b') + ';font-weight:800;font-family:ui-monospace,Consolas,monospace">' + (ch >= 0 ? '+' : '') + Number(ch).toFixed(3) + ' (' + (ch >= 0 ? '+' : '') + (chPct == null ? '0.0' : chPct.toFixed(1)) + '%)</span>';
     const tfs = ['20M', '1H', '4H', '1D', '3D', 'ALL'];
     const tfBtns = z => tfs.map(t => '<button data-desk-action="zoom" data-zoom="' + t + '" style="flex:none;border:0;background:' + (tvZoom === t ? 'rgba(0,229,113,.14)' : 'transparent') + ';color:' + (tvZoom === t ? '#00e571' : '#c7d2dd') + ';font-size:11px;font-weight:700;padding:6px 8px;border-radius:7px;cursor:pointer;font-family:ui-monospace,Consolas,monospace">' + t + '</button>').join('');
-    const railGlyphs = ['✛', '⌁', '⌒', 'T', '✎', '⊹', '⌇', '⊙', '▤', '◌', '⌫'];
-    const rail = railGlyphs.map(g => '<div style="width:34px;height:31px;display:flex;align-items:center;justify-content:center;color:#8b93a1;font-size:13px;border-bottom:1px solid #151c26">' + g + '</div>').join('');
-    const stripGlyphs = ['⌖', '╱', '⌒', 'T', '✎', '✐', '⊹', '─', '◇', '⌫'];
-    const strip = stripGlyphs.map(g => '<span style="padding:3px 7px;color:#8b93a1;font-size:12px">' + g + '</span>').join('');
+    const railTools = [
+      { id: 'cross', g: '\u273b', t: 'Crosshair (default)' },
+      { id: 'trend', g: '\u2301', t: 'Trend line: tap two points' },
+      { id: 'ray', g: '\u2500', t: 'Horizontal price line: tap one point' },
+      { id: 'free', g: '\u270e', t: 'Freehand draw' },
+      { id: 'box', g: '\u25c7', t: 'Rectangle zone: tap two corners' },
+      { id: 'text', g: 'T', t: 'Text note: tap, type, Enter' },
+      { id: 'undo', g: '\u232b', t: 'Undo last drawing' }
+    ];
+    const rail = railTools.map(tl => '<button data-desk-action="tool" data-tool="' + tl.id + '" title="' + tl.t + '" style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:' + (tool === tl.id ? '#00e571' : '#8b93a1') + ';background:' + (tool === tl.id ? 'rgba(0,229,113,.14)' : 'transparent') + ';font-size:14px;border:0;border-bottom:1px solid #151c26;cursor:pointer">' + tl.g + '</button>').join('');
     const em = tvEmas(ev);
     const mainK = mainSeries(ev);
     const outChips = () => skeys.map(k => {
@@ -487,12 +665,13 @@
     return '<article class="desk-card top" style="cursor:default;margin-bottom:16px;padding:0;overflow:hidden">' +
       '<div style="background:#0b1016;border:1px solid #1d2530;border-radius:12px;margin:0 10px 10px;overflow:hidden">' +
       '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #1a222e">' +
-      '<span style="font-weight:800;font-size:13.5px;color:#e8eaed;font-family:ui-monospace,Consolas,monospace">' + esc(syms) + '</span>' +
+      '<span style="font-weight:800;font-size:15px;color:#e8eaed;font-family:ui-monospace,Consolas,monospace">' + esc(syms) + '</span>' +
       '<span style="color:#4a5568">＋</span><span style="color:#4a5568">⇅</span>' +
       '<div style="display:flex;gap:2px;margin-left:8px;overflow-x:auto;scrollbar-width:none">' + tfBtns() + '</div>' +
       '<span style="margin-left:auto;color:#5a6472;font-size:12px">⧉ ⚡ ⟲</span>' +
       '</div>' +
       '<div data-desk-action="picker" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #1a222e;flex-wrap:wrap;cursor:pointer">' +
+      '<button data-desk-action="star" data-event="' + esc(ev.id) + '" title="Watchlist" style="border:0;background:transparent;color:' + (watchHas(ev.id) ? '#f0a92e' : '#4a5568') + ';font-size:16px;cursor:pointer;padding:0 2px;line-height:1">' + (watchHas(ev.id) ? '\u2605' : '\u2606') + '</button>' +
       '<span style="font-size:11.5px;color:#c7d2dd;font-weight:700">' + esc(shortTeam(ev.home) + ' / ' + shortTeam(ev.away)) + '</span>' +
       '<span style="color:#5a6472;font-size:10px">▾ switch match</span>' +
       '<span style="font-size:10px;color:#787d8b">· 1X2 odds ·</span>' +
@@ -501,7 +680,6 @@
       '<span style="margin-left:auto;font-size:12px;font-weight:800;font-family:ui-monospace,Consolas,monospace">' + (pLast != null ? Number(pLast).toFixed(3) + ' ' : '') + chTxt + '</span>' +
       '</div>' +
       '<div style="padding:4px 10px 5px;border-bottom:1px solid #1a222e;font-size:10.5px;font-family:ui-monospace,Consolas,monospace;line-height:1.5">' + indRow + '</div>' +
-      '<div style="display:flex;align-items:center;gap:2px;padding:2px 6px;border-bottom:1px solid #1a222e">' + strip + '<span style="margin-left:auto;color:#5a6472;font-size:11px">⌄</span></div>' +
       '<div style="display:flex;align-items:stretch">' +
       '<div style="flex:none;background:#0b1016">' + rail + '</div>' +
       '<div class="desk-chart" style="flex:1;min-width:0">' + bigChart(ev, 720, chartH()) + '</div>' +
@@ -515,7 +693,7 @@
       '<div style="padding:0 12px 12px">' +
       '<div style="margin:10px 0 0"><button class="btn secondary" data-desk-action="ma">' + (maOn ? 'Hide MA overlay' : 'Show MA overlay') + '</button> ' +
       '<button class="btn secondary" data-desk-action="back">All matches</button></div>' +
-      '<div class="footnote" style="margin-top:8px">Solid lines = bookmaker price per outcome · dashed gold = our model fair price · thin red/yellow = EMA fast/slow · dashed box = FVG-style value zone (market above fair = value). Timeframe chips zoom the price window.</div>' +
+      '<div class="footnote" style="margin-top:8px">Solid lines = bookmaker price per outcome · dashed gold = our model fair price · thin red/yellow = EMA fast/slow · dashed box = FVG-style value zone. Timeframe chips zoom the window. Left rail tools dey work: trend line, horizontal price line, freehand, box zone, text note (tap two points; drawings dey save on your device per match; ⌫ undo). Bottom pane = market pressure: green bar = price dey fall (money dey enter that outcome), red bar = e dey drift. ☆ star any match put am for your watchlist.</div>' +
       '<div class="odds-box" style="margin-top:10px"><div class="odds-head"><span class="label gold">Market vs fair</span></div>' +
       '<div class="odds-grid" style="display:block">' + valueChips(ev) + '</div></div>' +
       '</div>' +
@@ -537,6 +715,7 @@
     const px = bg && cur[bg.name] != null ? cur[bg.name] : (Object.keys(cur).length ? cur[Object.keys(cur)[0]] : null);
     return '<article class="desk-card" data-desk-action="open" data-event="' + esc(ev.id) + '" role="button" tabindex="0" style="display:flex;align-items:center;gap:10px' + (isCur ? ';border:1px solid rgba(0,229,113,.6);box-shadow:0 0 12px rgba(0,229,113,.15)' : '') + '">' +
       '<span class="desk-rank" style="flex:none">' + rank + '</span>' +
+      '<button data-desk-action="star" data-event="' + esc(ev.id) + '" style="flex:none;border:0;background:transparent;color:' + (watchHas(ev.id) ? '#f0a92e' : '#4a5568') + ';font-size:18px;cursor:pointer;padding:0 2px;line-height:1">' + (watchHas(ev.id) ? '\u2605' : '\u2606') + '</button>' +
       '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px;font-family:ui-monospace,Consolas,monospace;letter-spacing:.02em">' + esc(sym3(ev.home) + '/' + sym3(ev.away)) + '</div>' +
       '<div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">' + esc(ev.home + ' / ' + ev.away) + ' · ' + esc(ev.league || ev.sport) + (age ? ' · ' + esc(age) : '') + '</div></div>' +
       '<div style="text-align:right;flex:none"><div style="font-weight:800;font-size:14px;font-family:ui-monospace,Consolas,monospace">' + (px != null ? price(px) : '—') + '</div><div style="margin-top:3px">' + gapPill(bg ? bg.g : null) + '</div></div>' +
@@ -558,9 +737,15 @@
           '<div class="footnote">History collection start when this build land — price snapshots dey enter every ~20 minutes. Matches go show here as their first snapshots land, with the movement line growing from there. Check back small small.</div></article>';
       } else if (pickerOn) {
         const cur = sel ? evs.find(e => String(e.id) === String(sel)) : null;
-        body = '<div class="small muted" style="margin:4px 0 10px">Tap any match to load e chart full screen. <span class="gold">Ranked by value gap.</span></div>' +
-          '<button class="btn secondary" data-desk-action="closePicker" style="margin-bottom:8px">◀ Back to chart</button>' +
-          evs.map((e, i) => listRow(e, i, cur && String(e.id) === String(sel))).join('');
+        const starred = evs.filter(e2 => watchHas(e2.id));
+        const shown = watchOnly ? starred : evs.slice().sort((a, b) => (watchHas(b.id) ? 1 : 0) - (watchHas(a.id) ? 1 : 0));
+        const chips = '<div style="display:flex;gap:6px;margin:0 0 8px;flex-wrap:wrap">' +
+          '<button data-desk-action="watchOnly" data-on="0" style="border:1px solid ' + (!watchOnly ? 'rgba(0,229,113,.7)' : '#1d2530') + ';background:' + (!watchOnly ? 'rgba(0,229,113,.13)' : '#0d1218') + ';color:' + (!watchOnly ? '#00e571' : '#9aa7b5') + ';font-size:11px;font-weight:700;padding:6px 10px;border-radius:8px;cursor:pointer">All matches (' + evs.length + ')</button>' +
+          '<button data-desk-action="watchOnly" data-on="1" style="border:1px solid ' + (watchOnly ? 'rgba(240,169,46,.7)' : '#1d2530') + ';background:' + (watchOnly ? 'rgba(240,169,46,.13)' : '#0d1218') + ';color:' + (watchOnly ? '#f0a92e' : '#9aa7b5') + ';font-size:11px;font-weight:700;padding:6px 10px;border-radius:8px;cursor:pointer">★ Watchlist (' + starred.length + ')</button>' +
+          '</div>';
+        body = '<div class="small muted" style="margin:4px 0 10px">Tap any match to load e chart full screen. <span class="gold">Ranked by value gap.</span> Star a match (☆) make e enter your watchlist — e go stay there even as next week matches enter.</div>' +
+          '<button class="btn secondary" data-desk-action="closePicker" style="margin-bottom:8px">◀ Back to chart</button>' + chips +
+          (shown.length ? shown.map((e, i) => listRow(e, i, cur && String(e.id) === String(sel))).join('') : '<article class="card"><div class="muted small">Watchlist still empty — tap ☆ on any match to add am.</div></article>');
       } else {
         const ev = sel ? evs.find(e => String(e.id) === String(sel)) : evs[0];
         body = ev ? detail(ev) : '<article class="card"><div class="muted small">That match don comot from the desk window.</div><button class="btn secondary" data-desk-action="back">All matches</button></article>';
@@ -585,6 +770,13 @@
     else if (a === 'ma') { maOn = !maOn; renderDesk(); e.preventDefault(); }
     else if (a === 'zoom') { tvZoom = t.getAttribute('data-zoom') || 'ALL'; renderDesk(); e.preventDefault(); }
     else if (a === 'selout') { tvSel = t.getAttribute('data-out') || null; renderDesk(); e.preventDefault(); }
+    else if (a === 'tool') {
+      tool = t.getAttribute('data-tool') || 'cross';
+      if (tool === 'undo') { const arr2 = drawingsGet(sel); if (arr2.length) { arr2.pop(); drawingsSave(sel, arr2); } tool = 'cross'; }
+      renderDesk(); e.preventDefault();
+    }
+    else if (a === 'star') { watchToggle(t.getAttribute('data-event')); renderDesk(); e.preventDefault(); }
+    else if (a === 'watchOnly') { watchOnly = t.getAttribute('data-on') === '1'; renderDesk(); e.preventDefault(); }
   }, true);
 
   window.renderDesk = renderDesk;
