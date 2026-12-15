@@ -148,7 +148,7 @@
   }
 
   function bigChart(ev, W0, H0, withMa) {
-    const W = W0 || 640, H = H0 || 280, withMA = withMa !== false;
+    const W = W0 || 640, H = H0 || 300, withMA = withMa !== false, compact = !withMA;
     const names = Object.keys(ev.series || {});
     if (!names.length) return '<div class="muted small">Odds history never started for this match yet.</div>';
     let all = [], t0 = Infinity, t1 = -Infinity;
@@ -156,72 +156,100 @@
       all.push(pt.p); t0 = Math.min(t0, pt.t); t1 = Math.max(t1, pt.t);
     }));
     (Object.keys(ev.fair || {})).forEach(n => all.push(ev.fair[n]));
-    const lo = Math.min(...all) - 0.1, hi = Math.max(...all) + 0.1;
+    const lo = Math.min(...all) - 0.08, hi = Math.max(...all) + 0.08;
     const span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
-    const padL = 46, padR = 12, padT = 18, padB = 26;
+    const padL = 14, padR = 66, padT = 30, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
     const tset = new Set();
     names.forEach(n => (ev.series[n] || []).forEach(pt => tset.add(pt.t)));
     const single = tset.size <= 1;
-    const X = t => single ? (padL + (W - padL - padR) * 0.42).toFixed(1)
-      : ((t - t0) / span * (W - padL - padR) + padL).toFixed(1);
-    const Y = p => (H - padB - (p - lo) / rng * (H - padB - padT)).toFixed(1);
+    const X = t => single ? padL + plotW * 0.35 : padL + (t - t0) / span * plotW;
+    const Y = p => padT + plotH - (p - lo) / rng * plotH;
+    const fx = v => Number(v).toFixed(1);
     const uid = 'dsk' + (++chartUid);
     let defs = '<defs>';
     names.forEach((n, i) => {
       const c = DESK_COLS[i] || '#9aa7b5';
-      defs += '<linearGradient id="' + uid + 'g' + i + '" x1="0" y1="0" x2="0" y2="1">' +
-        '<stop offset="0" stop-color="' + c + '" stop-opacity=".34"/>' +
-        '<stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient>';
-      defs += '<filter id="' + uid + 'f' + i + '" x="-30%" y="-30%" width="160%" height="160%">' +
-        '<feDropShadow dx="0" dy="0" stdDeviation="3.2" flood-color="' + c + '" flood-opacity=".9"/></filter>';
+      defs += '<linearGradient id="' + uid + 'g' + i + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c + '" stop-opacity=".30"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient>';
+      defs += '<filter id="' + uid + 'f' + i + '" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="3.2" flood-color="' + c + '" flood-opacity=".9"/></filter>';
     });
-    defs += '<filter id="' + uid + 'fg" x="-30%" y="-30%" width="160%" height="160%">' +
-      '<feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#ffd166" flood-opacity=".8"/></filter></defs>';
-    let grid = '', i;
-    for (i = 0; i <= 3; i++) {
-      const p = lo + rng * i / 3;
-      grid += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(p) + '" y2="' + Y(p) + '" stroke="#1a2430" stroke-width="1"/>' +
-        '<text x="' + (padL - 6) + '" y="' + (Number(Y(p)) + 3.5) + '" fill="#7d8b9b" font-size="10.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">' + p.toFixed(2) + '</text>';
+    defs += '<filter id="' + uid + 'fg" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#ffd166" flood-opacity=".8"/></filter></defs>';
+    let grid = '';
+    const ticks = 6;
+    for (let i = 0; i <= ticks; i++) {
+      const p = lo + rng * i / ticks, y = Y(p);
+      grid += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#1c2836" stroke-width="1"/>';
+      grid += '<line x1="' + (padL + plotW) + '" x2="' + (padL + plotW + 4) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#3a4654" stroke-width="1"/>';
+      grid += '<text x="' + (padL + plotW + 8) + '" y="' + fx(y + 3.5) + '" fill="#8b98a8" font-size="10.5" font-weight="700" font-family="ui-monospace,Consolas,monospace">' + p.toFixed(2) + '</text>';
     }
-    let body = '';
+    let vgrid = '';
+    if (!single) {
+      const vt = 4;
+      for (let i = 0; i <= vt; i++) {
+        const t = t0 + span * i / vt, x = X(t);
+        vgrid += '<line x1="' + fx(x) + '" x2="' + fx(x) + '" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="#141d27" stroke-width="1"/>';
+        const d = new Date(t * 1000);
+        const lbl = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+        vgrid += '<text x="' + fx(x) + '" y="' + (H - 8) + '" fill="#7d8b9b" font-size="9.5" font-weight="700" text-anchor="middle" font-family="ui-monospace,Consolas,monospace">' + lbl + '</text>';
+      }
+    }
+    let body = '', tags = '', legendItems = [];
+    names.forEach((n, i) => {
+      const c = DESK_COLS[i] || '#9aa7b5';
+      legendItems.push({ c: c, t: n === ev.home ? 'HOME' : n === ev.away ? 'AWAY' : 'DRAW' });
+    });
+    let maLegendDone = false, zoneDrawn = false;
     names.forEach((n, idx) => {
       const pts = ev.series[n] || [];
       if (!pts.length) return;
       const c = DESK_COLS[idx] || '#9aa7b5';
-      const xy = pts.map(pt => X(pt.t) + ',' + Y(pt.p));
-      body += '<polygon points="' + xy[0].split(',')[0] + ',' + (H - padB) + ' ' + xy.join(' ') + ' ' + xy[xy.length - 1].split(',')[0] + ',' + (H - padB) + '" fill="url(#' + uid + 'g' + idx + ')"/>';
-      body += '<polyline points="' + xy.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
+      const f = ev.fair && ev.fair[n];
       const last = pts[pts.length - 1];
-      body += '<circle cx="' + X(last.t) + '" cy="' + Y(last.p) + '" r="9" fill="' + c + '" opacity=".16"/>' +
-        '<circle cx="' + X(last.t) + '" cy="' + Y(last.p) + '" r="3.8" fill="' + c + '" filter="url(#' + uid + 'f' + idx + ')"/>';
+      if (!zoneDrawn && f && Math.abs(last.p - f) / Math.max(f, 0.01) > 0.02) {
+        zoneDrawn = true;
+        const hot = last.p > f;
+        const y1 = Math.min(Y(f), Y(last.p)), y2 = Math.max(Y(f), Y(last.p));
+        body += '<rect x="' + padL + '" y="' + fx(y1) + '" width="' + fx(plotW) + '" height="' + fx(Math.max(2, y2 - y1)) + '" fill="' + (hot ? 'rgba(0,229,113,.10)' : 'rgba(248,113,113,.10)') + '" stroke="' + (hot ? 'rgba(0,229,113,.28)' : 'rgba(248,113,113,.28)') + '" stroke-width="1"/>';
+        if (!compact) body += '<text x="' + (padL + 8) + '" y="' + fx(Number(y1) + 14) + '" fill="' + (hot ? '#00e571' : '#f87171') + '" font-size="9.5" font-weight="800" letter-spacing="1">' + (hot ? 'VALUE ZONE' : 'NO VALUE') + '</text>';
+      }
+      const xy = pts.map(pt => fx(X(pt.t)) + ',' + fx(Y(pt.p)));
+      body += '<polygon points="' + fx(X(pts[0].t)) + ',' + (padT + plotH) + ' ' + xy.join(' ') + ' ' + fx(X(last.t)) + ',' + (padT + plotH) + '" fill="url(#' + uid + 'g' + idx + ')"/>';
+      body += '<polyline points="' + xy.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
+      if (withMA && pts.length >= 2) {
+        const ema = spanN => {
+          const k = 2 / (spanN + 1); let e = pts[0].p; const out = [];
+          pts.forEach(pt => { e = pt.p * k + e * (1 - k); out.push({ t: pt.t, p: e }); });
+          return out;
+        };
+        const fast = ema(2), slow = ema(5);
+        body += '<polyline points="' + fast.map(m => fx(X(m.t)) + ',' + fx(Y(m.p))).join(' ') + '" fill="none" stroke="#ef5350" stroke-width="1.5" opacity=".92"/>';
+        body += '<polyline points="' + slow.map(m => fx(X(m.t)) + ',' + fx(Y(m.p))).join(' ') + '" fill="none" stroke="#f6c344" stroke-width="1.5" opacity=".92"/>';
+        if (!maLegendDone) { legendItems.push({ c: '#ef5350', t: 'MA fast' }, { c: '#f6c344', t: 'MA slow' }); maLegendDone = true; }
+      }
+      const ty = Y(last.p);
+      tags += '<rect x="' + (padL + plotW + 4) + '" y="' + fx(ty - 9) + '" width="' + (padR - 8) + '" height="18" rx="3" fill="' + c + '"/><text x="' + (padL + plotW + 10) + '" y="' + fx(ty + 3.5) + '" fill="#04121c" font-size="10.5" font-weight="800" font-family="ui-monospace,Consolas,monospace">' + price(last.p) + '</text>';
       if (single) {
-        body += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(last.p) + '" y2="' + Y(last.p) + '" stroke="' + c + '" stroke-width="1.2" stroke-dasharray="3 4" opacity=".45"/>';
-      }
-      const short = n === ev.home ? 'Home' : n === ev.away ? 'Away' : 'Draw';
-      if (Number(X(last.t)) < W - padR - 44) {
-        body += '<text x="' + (Number(X(last.t)) + 11) + '" y="' + (Number(Y(last.p)) - 7) + '" fill="' + c + '" font-size="11.5" font-weight="800" font-family="ui-monospace,Consolas,monospace">' + price(last.p) + '</text>' +
-          '<text x="' + (Number(X(last.t)) + 11) + '" y="' + (Number(Y(last.p)) + 5) + '" fill="#6f7d8d" font-size="9" font-weight="700">' + esc(short) + '</text>';
-      }
-      if (withMA && pts.length >= 3) {
-        const w = Math.min(4, pts.length - 1);
-        const ma = pts.map((_, k) => {
-          const s = pts.slice(Math.max(0, k - w), k + 1);
-          return { t: pts[k].t, p: s.reduce((a, b) => a + b.p, 0) / s.length };
-        });
-        body += '<polyline points="' + ma.map(m => X(m.t) + ',' + Y(m.p)).join(' ') + '" fill="none" stroke="' + c + '" stroke-width="1.3" stroke-dasharray="5 4" opacity=".55"/>';
+        body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(ty) + '" y2="' + fx(ty) + '" stroke="' + c + '" stroke-width="1.2" stroke-dasharray="3 4" opacity=".45"/>';
       }
     });
     (Object.keys(ev.fair || {})).forEach(n => {
       const f = ev.fair[n];
       if (f < lo || f > hi) return;
-      body += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(f) + '" y2="' + Y(f) + '" stroke="#ffd166" stroke-width="1.4" stroke-dasharray="7 5" opacity=".95" filter="url(#' + uid + 'fg)"/>';
-      const short = n === ev.home ? 'FAIR HOME' : n === ev.away ? 'FAIR AWAY' : 'FAIR DRAW';
-      body += '<text x="' + (W - padR) + '" y="' + (Number(Y(f)) - 5) + '" fill="#ffd166" font-size="9.5" font-weight="800" letter-spacing="1" text-anchor="end" font-family="ui-monospace,Consolas,monospace">' + esc(short) + ' ' + price(f) + '</text>';
+      body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(Y(f)) + '" y2="' + fx(Y(f)) + '" stroke="#ffd166" stroke-width="1.4" stroke-dasharray="7 5" opacity=".95" filter="url(#' + uid + 'fg)"/>';
+      tags += '<rect x="' + (padL + plotW + 4) + '" y="' + fx(Y(f) - 9) + '" width="' + (padR - 8) + '" height="18" rx="3" fill="#241a06" stroke="#ffd166" stroke-width="1"/><text x="' + (padL + plotW + 10) + '" y="' + fx(Y(f) + 3.5) + '" fill="#ffd166" font-size="10" font-weight="800" font-family="ui-monospace,Consolas,monospace">F ' + price(f) + '</text>';
     });
     if (single) {
-      grid += '<text x="' + (W - padR) + '" y="' + (H - 8) + '" fill="#6f7d8d" font-size="9.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">line dey build \u00b7 new point every 20 min</text>';
+      body += '<text x="' + (padL + plotW) + '" y="' + (H - 8) + '" fill="#6f7d8d" font-size="9.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">line dey build \u00b7 new point every 20 min</text>';
     }
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + defs + grid + body + '</svg>';
+    if (!compact) {
+      let lx = padL + 6;
+      legendItems.forEach(it => {
+        const w = it.t.length * 6.6 + 16;
+        body += '<rect x="' + fx(lx) + '" y="6" width="' + fx(w) + '" height="17" rx="8.5" fill="rgba(11,16,22,.78)" stroke="#1d2530"/><circle cx="' + fx(lx + 10) + '" cy="14.5" r="3" fill="' + it.c + '"/><text x="' + fx(lx + 17) + '" y="18" fill="#c7d2dd" font-size="9.5" font-weight="700">' + esc(it.t) + '</text>';
+        lx += w + 6;
+      });
+    }
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + defs + grid + vgrid + body + tags + '</svg>';
   }
 
   function detail(ev) {
