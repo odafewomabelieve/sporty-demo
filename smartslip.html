@@ -121,8 +121,8 @@
   function busy(msg) { show(status, true); status.textContent = msg || ''; }
 
   function verdictBadge(l) {
-    var cls = {high:'strong', medium:'medium', weak:'weak', weakest:'weakest', started:'started'}[l.verdict] || 'noscore';
-    var label = {high:'HIGH', medium:'MEDIUM', weak:'WEAK', weakest:'WEAKEST', started:'DON START'}[l.verdict];
+    var cls = {high:'strong', medium:'medium', weak:'weak', weakest:'weakest', started:'started', strong:'medium', ok:'medium'}[l.verdict] || 'noscore';
+    var label = {high:'HIGH', medium:'MEDIUM', weak:'WEAK', weakest:'WEAKEST', started:'DON START', strong:'MEDIUM', ok:'MEDIUM'}[l.verdict];
     if (l.verdict === 'no score') label = l.started ? 'DON START' : 'NO SCORE';
     return '<span class="badge ' + cls + '">' + label + '</span>';
   }
