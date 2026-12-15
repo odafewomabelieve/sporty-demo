@@ -332,7 +332,7 @@ function render(){
  // Preserve expanded history while cache refreshes replace the view.
  for(const details of app.querySelectorAll('details[data-history-key]'))state.openHistory[details.dataset.historyKey]=details.open;
  app.innerHTML=(state.tab==='board'?board():state.tab==='top'?renderTop():state.tab==='slip'?slip():state.tab==='results'?renderResults():state.tab==='record'?recordView():state.tab==='game'?gameView():placeholder(state.tab))+shareModal();
- nav.innerHTML=[['slip',`Slip (${state.slip.length})`],['board','Board'],['top','Top 20'],['record','Record'],['results','Results'],['game','Game']].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
+ nav.innerHTML=[['board','Board'],['top','Top 20'],['record','Record'],['results','Results'],['game','Game'],['slip',`Slip (${state.slip.length})`]].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
  if(state.shareId)refreshSharePreview();
 }
 document.addEventListener('click',e=>{
