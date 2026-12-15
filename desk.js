@@ -335,11 +335,12 @@
     defs += '<filter id="' + uid + 'fg" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="2.2" flood-color="#ffd166" flood-opacity=".8"/></filter></defs>';
     let grid = '';
     const ticks = 12;
+    const labelStep = (priceH / ticks) * 2 < 30 ? 2 : 1; // thin crowded axis labels, gridlines stay
     for (let i = 0; i <= ticks; i++) {
       const p = lo + rng * i / ticks, y = Y(p);
       grid += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#1a222e" stroke-width="1"/>';
       grid += '<line x1="' + (padL + plotW) + '" x2="' + (padL + plotW + 5) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#3a4654" stroke-width="1"/>';
-      grid += '<text x="' + (padL + plotW + 9) + '" y="' + fx(y + 3.5) + '" fill="#aeb7c2" font-size="10.5" font-weight="700" font-family="ui-monospace,Consolas,monospace">' + p.toFixed(3) + '</text>';
+      if (i % labelStep === 0) grid += '<text x="' + (padL + plotW + 9) + '" y="' + fx(y + 3.5) + '" fill="#aeb7c2" font-size="10.5" font-weight="700" font-family="ui-monospace,Consolas,monospace">' + p.toFixed(3) + '</text>';
     }
     let vgrid = '';
     if (!single) {
@@ -348,7 +349,7 @@
         const t = t0 + span * i / vt, x = X(t);
         vgrid += '<line x1="' + fx(x) + '" x2="' + fx(x) + '" y1="' + padT + '" y2="' + (padT + priceH) + '" stroke="#141c26" stroke-width="1"/>';
         const d = new Date(t * 1000);
-        const lbl = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+        const lbl = span > 20 * 3600 ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + d.getDate() : ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
         vgrid += '<text x="' + fx(x) + '" y="' + (H - 9) + '" fill="#8b93a1" font-size="10" font-weight="700" text-anchor="middle" font-family="ui-monospace,Consolas,monospace">' + lbl + '</text>';
       }
     }
@@ -441,7 +442,7 @@
         const pxc = single ? cx : X(i === 0 ? mainPts[0].t : deltas[i - 1].t);
         const bw = Math.max(3, Math.abs(cx - pxc) * 0.6);
         const bh = Math.max(1, Math.abs(x.d) / maxAbs * (paneH - 18));
-        body += '<rect x="' + fx(cx - bw / 2) + '" y="' + fx(baseY - bh) + '" width="' + fx(bw) + '" height="' + fx(bh) + '" fill="' + (x.d < 0 ? 'rgba(0,229,113,.6)' : 'rgba(248,113,113,.6)') + '" rx="1"/>';
+        body += '<rect x="' + fx(cx - bw / 2) + '" y="' + fx(baseY - bh) + '" width="' + fx(bw) + '" height="' + fx(bh) + '" fill="' + (x.d < 0 ? 'rgba(0,229,113,.6)' : 'rgba(248,113,113,.6)') + '" rx="2"/>';
       });
       body += '<text x="' + (padL + 2) + '" y="' + fx(py0 + 10) + '" fill="#8b93a1" font-size="9" font-weight="800" letter-spacing=".12em" font-family="ui-monospace,Consolas,monospace">MARKET PRESSURE</text>';
       body += '<text x="' + (padL + plotW - 2) + '" y="' + fx(py0 + 10) + '" fill="#5a6472" font-size="9" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">\u00b1' + maxAbs.toFixed(3) + '</text>';
@@ -816,7 +817,7 @@
     const chPct = (ch != null && pFirst) ? ch / pFirst * 100 : null;
     const chTxt = ch == null ? '' : '<span style="color:' + (ch >= 0 ? '#00e571' : '#ff6b6b') + ';font-weight:800;font-family:ui-monospace,Consolas,monospace">' + (ch >= 0 ? '+' : '') + Number(ch).toFixed(3) + ' (' + (ch >= 0 ? '+' : '') + (chPct == null ? '0.0' : chPct.toFixed(1)) + '%)</span>';
     const tfs = ['20M', '1H', '4H', '1D', '3D', 'ALL'];
-    const tfBtns = z => tfs.map(t => '<button data-desk-action="zoom" data-zoom="' + t + '" style="flex:none;border:0;background:' + (tvZoom === t ? 'rgba(0,229,113,.14)' : 'transparent') + ';color:' + (tvZoom === t ? '#00e571' : '#c7d2dd') + ';font-size:11px;font-weight:700;padding:6px 8px;border-radius:7px;cursor:pointer;font-family:ui-monospace,Consolas,monospace">' + t + '</button>').join('');
+    const tfBtns = z => tfs.map(t => '<button data-desk-action="zoom" data-zoom="' + t + '" style="flex:none;border:1px solid ' + (tvZoom === t ? 'rgba(0,229,113,.45)' : '#1d2530') + ';background:' + (tvZoom === t ? 'rgba(0,229,113,.14)' : 'rgba(255,255,255,.03)') + ';color:' + (tvZoom === t ? '#00e571' : '#c7d2dd') + ';font-size:11px;font-weight:700;padding:5px 8px;border-radius:7px;cursor:pointer;font-family:ui-monospace,Consolas,monospace">' + t + '</button>').join('');
     const railTools = [
       { id: 'cross', g: '\u273b', t: 'Crosshair (default)' },
       { id: 'trend', g: '\u2301', t: 'Trend line: tap two points' },
@@ -842,15 +843,14 @@
         '<div><span style="color:#b48cff;font-weight:700">VALUE ZONES (FVG)</span></div>'
       : '<div><span style="color:#787d8b">EMA overlay hidden — tap Show MA overlay</span></div>';
     return '<article class="desk-card top" style="cursor:default;margin-bottom:16px;padding:0;overflow:hidden">' +
-      '<div style="background:#0b1016;border:1px solid #1d2530;border-radius:12px;margin:0 10px 10px;overflow:hidden">' +
-      '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #1a222e">' +
+      '<div style="background:#0b1016;border:1px solid #232d3a;border-radius:14px;margin:0 10px 10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35)">' +
+      '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #1a222e;background:linear-gradient(180deg,#0d141c,#0b1016)">' +
       '<span style="font-weight:800;font-size:15px;color:#e8eaed;font-family:ui-monospace,Consolas,monospace">' + esc(syms) + '</span>' +
-      '<span style="color:#4a5568">＋</span><span style="color:#4a5568">⇅</span>' +
       '<div style="display:flex;gap:2px;margin-left:8px;overflow-x:auto;scrollbar-width:none">' + tfBtns() + '</div>' +
-      '<button data-desk-action="zoomout" data-event="' + esc(ev.id) + '" title="Shrink the odds scale" style="border:0;background:transparent;color:#5a6472;font-size:14px;font-weight:700;cursor:pointer;padding:2px 5px">−</button>' +
-      '<button data-desk-action="zoomin" data-event="' + esc(ev.id) + '" title="Grow the odds scale" style="border:0;background:transparent;color:#5a6472;font-size:14px;font-weight:700;cursor:pointer;padding:2px 5px">+</button>' +
-      '<button data-desk-action="fit" data-event="' + esc(ev.id) + '" title="Reset zoom: back to auto-fit" style="margin-left:auto;border:0;background:transparent;color:' + (views[ev.id] ? '#00e571' : '#5a6472') + ';font-size:13px;font-weight:700;cursor:pointer;padding:2px 6px">⧢ fit</button>' +
-      '<button data-desk-action="fs" data-event="' + esc(ev.id) + '" title="Full screen chart" style="border:0;background:transparent;color:#5a6472;font-size:13px;font-weight:700;cursor:pointer;padding:2px 4px">⛶</button>' +
+      '<button data-desk-action="zoomout" data-event="' + esc(ev.id) + '" title="Shrink the odds scale" style="border:1px solid #1d2530;background:rgba(255,255,255,.03);color:#9aa7b5;font-size:13px;font-weight:800;cursor:pointer;padding:3px 9px;border-radius:7px;line-height:1.3">−</button>' +
+      '<button data-desk-action="zoomin" data-event="' + esc(ev.id) + '" title="Grow the odds scale" style="border:1px solid #1d2530;background:rgba(255,255,255,.03);color:#9aa7b5;font-size:13px;font-weight:800;cursor:pointer;padding:3px 9px;border-radius:7px;line-height:1.3">+</button>' +
+      '<button data-desk-action="fit" data-event="' + esc(ev.id) + '" title="Reset zoom: back to auto-fit" style="margin-left:auto;border:1px solid ' + (views[ev.id] ? 'rgba(0,229,113,.5)' : '#1d2530') + ';background:' + (views[ev.id] ? 'rgba(0,229,113,.1)' : 'rgba(255,255,255,.03)') + ';color:' + (views[ev.id] ? '#00e571' : '#9aa7b5') + ';font-size:11.5px;font-weight:800;cursor:pointer;padding:3px 9px;border-radius:7px">⧢ fit</button>' +
+      '<button data-desk-action="fs" data-event="' + esc(ev.id) + '" title="Full screen chart" style="border:1px solid #1d2530;background:rgba(255,255,255,.03);color:#9aa7b5;font-size:12px;font-weight:700;cursor:pointer;padding:3px 8px;border-radius:7px">⛶</button>' +
 
       '</div>' +
       '<div data-desk-action="picker" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #1a222e;flex-wrap:wrap;cursor:pointer">' +
@@ -869,7 +869,7 @@
       '</div>' +
       '<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-top:1px solid #1a222e;flex-wrap:wrap">' +
       '<span style="font-weight:800;font-size:11px;color:#00e571;letter-spacing:.04em">▰▰ SPORTY DESK</span>' +
-      '<div style="display:flex;gap:2px;margin:0 auto">' + tfBtns() + '</div>' +
+      '<span style="flex:1"></span>' +
       '<span class="muted mono" style="font-size:10px">' + esc(ev.league || '') + ' · ' + esc(when(ev.kickoffTs)) + '</span>' +
       '</div>' +
       '</div>' +
