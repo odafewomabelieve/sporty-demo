@@ -186,6 +186,15 @@
 
   let tvZoom = '1D';
   let tvSel = null;    // outcome the main chart line follows (user pick)
+  let pickerOn = false; // match picker list open (chart hidden while picking)
+
+  // Chart height that fills the visible screen below the bars, TradingView-style.
+  function chartH() {
+    try {
+      const vw = window.innerWidth || 390, vh = window.innerHeight || 760;
+      return Math.max(430, Math.round((vh - 300) * 720 / vw));
+    } catch (err) { return 430; }
+  }
 
   // The MAIN series is the one the price axis fits tight around, TradingView-style:
   // the user's pick if they tapped a chip, else the outcome that actually moved most
@@ -420,7 +429,6 @@
         '<div><span style="color:#b48cff;font-weight:700">VALUE ZONES (FVG)</span></div>'
       : '<div><span style="color:#787d8b">EMA overlay hidden — tap Show MA overlay</span></div>';
     return '<article class="desk-card top" style="cursor:default;margin-bottom:16px;padding:0;overflow:hidden">' +
-      '<div style="padding:10px 12px 0">' + matchStrip(ev) + '</div>' +
       '<div style="background:#0b1016;border:1px solid #1d2530;border-radius:12px;margin:0 10px 10px;overflow:hidden">' +
       '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #1a222e">' +
       '<span style="font-weight:800;font-size:13.5px;color:#e8eaed;font-family:ui-monospace,Consolas,monospace">' + esc(syms) + '</span>' +
@@ -428,8 +436,9 @@
       '<div style="display:flex;gap:2px;margin-left:8px;overflow-x:auto;scrollbar-width:none">' + tfBtns() + '</div>' +
       '<span style="margin-left:auto;color:#5a6472;font-size:12px">⧉ ⚡ ⟲</span>' +
       '</div>' +
-      '<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #1a222e;flex-wrap:wrap">' +
+      '<div data-desk-action="picker" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #1a222e;flex-wrap:wrap;cursor:pointer">' +
       '<span style="font-size:11.5px;color:#c7d2dd;font-weight:700">' + esc(shortTeam(ev.home) + ' / ' + shortTeam(ev.away)) + '</span>' +
+      '<span style="color:#5a6472;font-size:10px">▾ switch match</span>' +
       '<span style="font-size:10px;color:#787d8b">· 1X2 odds ·</span>' +
       '<span style="font-size:10px;background:rgba(0,229,113,.12);color:#00e571;border-radius:4px;padding:2px 6px;font-weight:700">odds feed</span>' +
       '<span style="display:flex;gap:3px;margin-left:6px;overflow-x:auto;scrollbar-width:none">' + outChips() + '</span>' +
@@ -439,7 +448,7 @@
       '<div style="display:flex;align-items:center;gap:2px;padding:2px 6px;border-bottom:1px solid #1a222e">' + strip + '<span style="margin-left:auto;color:#5a6472;font-size:11px">⌄</span></div>' +
       '<div style="display:flex;align-items:stretch">' +
       '<div style="flex:none;background:#0b1016">' + rail + '</div>' +
-      '<div class="desk-chart" style="flex:1;min-width:0">' + bigChart(ev, 720, 430) + '</div>' +
+      '<div class="desk-chart" style="flex:1;min-width:0">' + bigChart(ev, 720, chartH()) + '</div>' +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-top:1px solid #1a222e;flex-wrap:wrap">' +
       '<span style="font-weight:800;font-size:11px;color:#00e571;letter-spacing:.04em">▰▰ SPORTY DESK</span>' +
@@ -465,12 +474,12 @@
     if (a < 86400) return Math.round(a / 3600) + 'h old';
     return Math.round(a / 86400) + 'd old';
   }
-  function listRow(ev, rank) {
+  function listRow(ev, rank, isCur) {
     const bg = bestGap(ev);
     const age = ageTxt(ev);
     const cur = ev.current || {};
     const px = bg && cur[bg.name] != null ? cur[bg.name] : (Object.keys(cur).length ? cur[Object.keys(cur)[0]] : null);
-    return '<article class="desk-card" data-desk-action="open" data-event="' + esc(ev.id) + '" role="button" tabindex="0" style="display:flex;align-items:center;gap:10px">' +
+    return '<article class="desk-card" data-desk-action="open" data-event="' + esc(ev.id) + '" role="button" tabindex="0" style="display:flex;align-items:center;gap:10px' + (isCur ? ';border:1px solid rgba(0,229,113,.6);box-shadow:0 0 12px rgba(0,229,113,.15)' : '') + '">' +
       '<span class="desk-rank" style="flex:none">' + rank + '</span>' +
       '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px;font-family:ui-monospace,Consolas,monospace;letter-spacing:.02em">' + esc(sym3(ev.home) + '/' + sym3(ev.away)) + '</div>' +
       '<div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">' + esc(ev.home + ' / ' + ev.away) + ' · ' + esc(ev.league || ev.sport) + (age ? ' · ' + esc(age) : '') + '</div></div>' +
@@ -491,11 +500,14 @@
       if (!evs.length) {
         body = '<article class="card"><div class="small">No price history collected yet.</div>' +
           '<div class="footnote">History collection start when this build land — price snapshots dey enter every ~20 minutes. Matches go show here as their first snapshots land, with the movement line growing from there. Check back small small.</div></article>';
-      } else if (sel) {
-        const ev = evs.find(e => String(e.id) === String(sel));
-        body = ev ? detail(ev) : '<article class="card"><div class="muted small">That match don comot from the desk window.</div><button class="btn secondary" data-desk-action="back">All matches</button></article>';
+      } else if (pickerOn) {
+        const cur = sel ? evs.find(e => String(e.id) === String(sel)) : null;
+        body = '<div class="small muted" style="margin:4px 0 10px">Tap any match to load e chart full screen. <span class="gold">Ranked by value gap.</span></div>' +
+          '<button class="btn secondary" data-desk-action="closePicker" style="margin-bottom:8px">◀ Back to chart</button>' +
+          evs.map((e, i) => listRow(e, i, cur && String(e.id) === String(sel))).join('');
       } else {
-        body = '<div class="small muted" style="margin:4px 0 10px">Ranked by value gap: how far the market price dey above our model fair price. <span class="gold">green = bookmaker price</span> · <span style="color:#ffd166">gold dash = our fair price</span>. Tap a symbol to load the full chart.</div>' + evs.map(listRow).join('');
+        const ev = sel ? evs.find(e => String(e.id) === String(sel)) : evs[0];
+        body = ev ? detail(ev) : '<article class="card"><div class="muted small">That match don comot from the desk window.</div><button class="btn secondary" data-desk-action="back">All matches</button></article>';
       }
     }
     app.innerHTML = pageHead() +
@@ -504,14 +516,16 @@
     wireCross();
   }
 
-  function select(evId) { sel = evId; renderDesk(); window.scrollTo(0, 0); }
+  function select(evId) { sel = evId; pickerOn = false; renderDesk(); window.scrollTo(0, 0); }
 
   document.addEventListener('click', function (e) {
     const t = e.target.closest('[data-desk-action]');
     if (!t) return;
     const a = t.getAttribute('data-desk-action');
     if (a === 'open') { select(t.getAttribute('data-event')); e.preventDefault(); }
-    else if (a === 'back') { sel = null; renderDesk(); window.scrollTo(0, 0); e.preventDefault(); }
+    else if (a === 'back') { pickerOn = true; renderDesk(); window.scrollTo(0, 0); e.preventDefault(); }
+    else if (a === 'picker') { pickerOn = true; renderDesk(); window.scrollTo(0, 0); e.preventDefault(); }
+    else if (a === 'closePicker') { pickerOn = false; renderDesk(); window.scrollTo(0, 0); e.preventDefault(); }
     else if (a === 'ma') { maOn = !maOn; renderDesk(); e.preventDefault(); }
     else if (a === 'zoom') { tvZoom = t.getAttribute('data-zoom') || 'ALL'; renderDesk(); e.preventDefault(); }
     else if (a === 'selout') { tvSel = t.getAttribute('data-out') || null; renderDesk(); e.preventDefault(); }
