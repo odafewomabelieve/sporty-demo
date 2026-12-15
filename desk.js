@@ -190,6 +190,7 @@
   let tool = 'cross';   // active drawing tool on the left rail
   let watchOnly = false;
   let views = {}; // evId -> { lo, hi } manual price scale (user zoom/pan)
+  const gest = { pointers: new Map(), pan: null, pinch: null }; // drag/pinch state lives here so a re-render mid-gesture no kill am
   let deskRange = {}; // evId -> last rendered { lo, hi }, so the zoom buttons know the current scale
   if (!document.getElementById('fo-desk-fs-style')) {
     const st = document.createElement('style');
@@ -499,7 +500,7 @@
         bt.setAttribute('x', d.padL + d.plotW + 31); bt.setAttribute('y', py + 3.5);
         bt.textContent = p.toFixed(3);
       }
-      svg.addEventListener('mousemove', function (e) { if (tool === 'cross' && !pan && !pinch) crossMove(e); });
+      svg.addEventListener('mousemove', function (e) { if (tool === 'cross' && !gest.pan && !gest.pinch) crossMove(e); });
       svg.addEventListener('mouseleave', function () { g.setAttribute('style', 'display:none;pointer-events:none'); });
       // drawings layer: saved on this device, per match; each one is draggable and tappable
       const arr = drawingsGet(evId);
@@ -633,8 +634,8 @@
         });
       }
       renderDrawings();
-      let draft = null, preview = null, pan = null, pinch = null;
-      const pointers = new Map();
+      let draft = null, preview = null;
+      const pointers = gest.pointers;
       function mkPreview(type) {
         if (type === 'box') {
           const r2 = document.createElementNS(NS, 'rect');
@@ -683,18 +684,19 @@
       svg.addEventListener('pointerdown', function (e) {
         const pt0 = toSvg(e);
         pointers.set(e.pointerId, pt0);
+        try { svg.setPointerCapture(e.pointerId); } catch (err) {}
         if (pointers.size === 2 && tool === 'cross') {
-          pan = null; draft = null;
+          gest.pan = null; draft = null;
           const ps = Array.from(pointers.values());
           const dist0 = Math.max(8, Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y));
           const midY = (ps[0].y + ps[1].y) / 2;
           const midP = d.lo + (plotBottom - midY) / priceH * (d.hi - d.lo);
-          pinch = { d0: dist0, span0: d.hi - d.lo, midP0: midP };
+          gest.pinch = { d0: dist0, span0: d.hi - d.lo, midP0: midP };
           e.preventDefault();
           return;
         }
         if (tool === 'cross' || tool === 'undo') {
-          if (inside(pt0)) pan = { y0: pt0.y, lo0: d.lo, hi0: d.hi, span0: d.hi - d.lo };
+          if (inside(pt0)) gest.pan = { y0: pt0.y, lo0: d.lo, hi0: d.hi, span0: d.hi - d.lo };
           return;
         }
         if (!inside(pt0)) return;
@@ -708,14 +710,13 @@
       });
       svg.addEventListener('pointermove', function (e) {
         const pt0 = toSvg(e);
-        if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pt0);
-        if (pinch && pointers.size >= 2) {
+        if (pointers.has(e.pointerId)) { try { svg.setPointerCapture(e.pointerId); } catch (err) {} pointers.set(e.pointerId, pt0); }
+        if (gest.pinch && pointers.size >= 2) {
           const ps = Array.from(pointers.values());
           const dist2 = Math.max(8, Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y));
-          const span2 = clampSpan(pinch.span0 * pinch.d0 / dist2);
-          const lo2 = pinch.midP0 - pinch.span0 * 0 + 0; // placeholder replaced below
+          const span2 = clampSpan(gest.pinch.span0 * gest.pinch.d0 / dist2);
           const rel = 0.5;
-          const base = pinch.midP0 - rel * span2;
+          const base = gest.pinch.midP0 - rel * span2;
           setView(base, base + span2);
           e.preventDefault();
           return;
@@ -735,9 +736,9 @@
           e.preventDefault();
           return;
         }
-        if (pan) {
-          const dp = (pt0.y - pan.y0) / priceH * pan.span0;
-          setView(pan.lo0 + dp, pan.hi0 + dp);
+        if (gest.pan) {
+          const dp = (pt0.y - gest.pan.y0) / priceH * gest.pan.span0;
+          setView(gest.pan.lo0 + dp, gest.pan.hi0 + dp);
           e.preventDefault();
           return;
         }
@@ -751,7 +752,7 @@
       });
       svg.addEventListener('pointerup', function (e) {
         pointers.delete(e.pointerId);
-        if (pointers.size < 2) pinch = null;
+        if (pointers.size < 2) gest.pinch = null;
         if (dragDraw) {
           if (dragDraw.moved) drawingsSave(evId, arr);
           else { const pt0 = toSvg(e); showToolbar(dragDraw.idx, pt0.x, pt0.y); }
@@ -759,7 +760,7 @@
           e.preventDefault();
           return;
         }
-        if (pan) { pan = null; return; }
+        if (gest.pan) { gest.pan = null; return; }
         if (!draft) return;
         e.preventDefault();
         if ((draft.type === 'trend' || draft.type === 'box') && draft.pts.length === 2) commit(draft);
@@ -769,8 +770,8 @@
       });
       svg.addEventListener('pointercancel', function (e) {
         pointers.delete(e.pointerId);
-        if (pointers.size < 2) pinch = null;
-        pan = null; dragDraw = null;
+        if (pointers.size < 2) gest.pinch = null;
+        gest.pan = null; dragDraw = null;
         if (preview && preview.parentNode) preview.parentNode.removeChild(preview);
         preview = null; draft = null;
       });
