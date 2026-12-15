@@ -229,6 +229,35 @@
     const a = (w[0] || '').slice(0, 3), b = w[1] ? w[1].slice(0, 3) : '';
     return ((a + (b ? '/' + b : '')) || 'SYM').toUpperCase();
   }
+  function monoPath(xy) {
+    // Monotone cubic (Fritsch-Carlson) smoothing: the line flows like a normal
+    // chart line and never overshoots the real data points.
+    const n = xy.length;
+    if (n < 2) return '';
+    if (n === 2) return 'M' + xy[0][0] + ' ' + xy[0][1] + 'L' + xy[1][0] + ' ' + xy[1][1];
+    const dx = [], m = [], tan = [];
+    for (let i = 0; i < n - 1; i++) {
+      const d = Number(xy[i + 1][0]) - Number(xy[i][0]);
+      dx.push(d);
+      m.push(d ? (Number(xy[i + 1][1]) - Number(xy[i][1])) / d : 0);
+    }
+    tan.push(m[0]);
+    for (let i = 1; i < n - 1; i++) {
+      if (m[i - 1] * m[i] <= 0) tan.push(0);
+      else {
+        const w1 = 2 * dx[i] + dx[i - 1], w2 = dx[i] + 2 * dx[i - 1];
+        tan.push((w1 + w2) / (w1 / m[i - 1] + w2 / m[i]));
+      }
+    }
+    tan.push(m[n - 2]);
+    let d = 'M' + xy[0][0] + ' ' + xy[0][1];
+    for (let i = 0; i < n - 1; i++) {
+      const x1 = Number(xy[i][0]) + dx[i] / 3, y1 = Number(xy[i][1]) + tan[i] * dx[i] / 3;
+      const x2 = Number(xy[i + 1][0]) - dx[i] / 3, y2 = Number(xy[i + 1][1]) - tan[i + 1] * dx[i] / 3;
+      d += 'C' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + ' ' + xy[i + 1][0] + ' ' + xy[i + 1][1];
+    }
+    return d;
+  }
   function bigChart(ev, W0, H0, withMa) {
     const W = W0 || 640, H = H0 || 300, withMA = withMa !== false;
     const names = Object.keys(ev.series || {}).slice();
@@ -240,16 +269,21 @@
     let all = [], t0 = Infinity, t1 = -Infinity;
     names.forEach(n => (ev.series[n] || []).forEach(pt => { all.push(pt.p); t0 = Math.min(t0, pt.t); t1 = Math.max(t1, pt.t); }));
     if (!all.length) return '<div class="muted small">No price points inside this window yet — tap ALL.</div>';
-    // Axis fits the MAIN outcome tight (its own range + its fair price), like one asset on TradingView.
+    // Axis fits the MAIN outcome's own market movement tight, like one asset on TradingView.
+    // The fair price no longer stretches the scale: when it sits close by it gets a little
+    // breathing room, and when it sits far its tag clamps to the axis edge with an arrow,
+    // so the real movement keeps the whole chart.
     const main = mainSeries(ev) || names[0];
     const mainPts = ev.series[main] || [];
     const mainFair = ev.fair && ev.fair[main];
     let mVals = mainPts.map(pt => pt.p);
-    if (mainFair != null) mVals = mVals.concat([mainFair]);
     if (!mVals.length) mVals = all;
-    const vlo = Math.min.apply(null, mVals), vhi = Math.max.apply(null, mVals);
-    const vpad = Math.max(0.02, (vhi - vlo) * 0.12);
-    const lo = vlo - vpad, hi = vhi + vpad;
+    let vlo = Math.min.apply(null, mVals), vhi = Math.max.apply(null, mVals);
+    if (vhi - vlo < 0.004) { const mid = (vhi + vlo) / 2; vlo = mid - 0.002; vhi = mid + 0.002; }
+    const vpad = Math.max(0.002, (vhi - vlo) * 0.12);
+    let lo = vlo - vpad, hi = vhi + vpad;
+    if (mainFair != null && mainFair < lo && lo - mainFair < (hi - lo) * 0.5) lo = mainFair - vpad;
+    else if (mainFair != null && mainFair > hi && mainFair - hi < (hi - lo) * 0.5) hi = mainFair + vpad;
     const span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
     const padL = 14, padR = 72, padT = 26, padB = 28;
     const plotW = W - padL - padR, plotH = H - padT - padB;
@@ -258,6 +292,7 @@
     const single = tset.size <= 1;
     const X = t => single ? padL + plotW * 0.35 : padL + (t - t0) / span * plotW;
     const Y = p => padT + plotH - (p - lo) / rng * plotH;
+    const YC = p => Math.max(padT + 3, Math.min(padT + plotH - 3, Y(p)));  // fair lines clamp to the edge, never off-chart
     const fx = v => Number(v).toFixed(1);
     const uid = 'tv' + (++chartUid);
     let defs = '<defs>';
@@ -286,6 +321,7 @@
       }
     }
     let body = '', tags = '', maLegendDone = false, zoneDrawn = false;
+    const mainFlat = mainPts.length > 1 && mainPts.every(pt => pt.p === mainPts[0].p);
     names.forEach((n, idx) => {
       const pts = ev.series[n] || [];
       if (!pts.length) return;
@@ -296,22 +332,30 @@
       if (!zoneDrawn && isMain && f && Math.abs(last.p - f) / Math.max(f, 0.01) > 0.02) {
         zoneDrawn = true;
         const hot = last.p > f;
-        let y1 = Math.min(Y(f), Y(last.p)), y2 = Math.max(Y(f), Y(last.p));
+        let y1 = Math.min(YC(f), Y(last.p)), y2 = Math.max(YC(f), Y(last.p));
         const zoneMax = plotH * 0.2;
         if (y2 - y1 > zoneMax) y2 = y1 + zoneMax;
         body += '<rect x="' + padL + '" y="' + fx(y1) + '" width="' + fx(plotW) + '" height="' + fx(Math.max(2, y2 - y1)) + '" fill="' + (hot ? 'rgba(0,229,113,.09)' : 'rgba(248,113,113,.09)') + '" stroke="' + (hot ? 'rgba(0,229,113,.45)' : 'rgba(248,113,113,.45)') + '" stroke-width="1" stroke-dasharray="5 4"/>';
         body += '<text x="' + fx(padL + plotW - 8) + '" y="' + fx(Number(y1) + 13) + '" fill="' + (hot ? '#7de3a8' : '#f8a5a5') + '" font-size="9.5" font-weight="700" text-anchor="end">' + (hot ? 'FVG' : 'NO VALUE') + '</text>';
       }
       if (isMain) {
-        const xy = pts.map(pt => fx(X(pt.t)) + ',' + fx(Y(pt.p)));
-        body += '<polyline points="' + xy.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
+        const xy = pts.map(pt => [fx(X(pt.t)), fx(Y(pt.p))]);
+        if (xy.length > 1) {
+          const d = monoPath(xy);
+          const area = d + 'L' + xy[xy.length - 1][0] + ' ' + fx(padT + plotH) + 'L' + xy[0][0] + ' ' + fx(padT + plotH) + 'Z';
+          body += '<path d="' + area + '" fill="' + c + '" opacity=".06"/>';
+          body += '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
+          if (pts.length <= 40) pts.forEach(pt => { body += '<circle cx="' + fx(X(pt.t)) + '" cy="' + fx(Y(pt.p)) + '" r="2.6" fill="#04121c" stroke="' + c + '" stroke-width="1.4"/>'; });
+        } else {
+          body += '<circle cx="' + fx(X(pts[0].t)) + '" cy="' + fx(Y(pts[0].p)) + '" r="3.2" fill="' + c + '" filter="url(#' + uid + 'f' + idx + ')"/>';
+        }
       } else {
         let seg = [], segs = [];
         pts.forEach(pt => { if (pt.p >= lo && pt.p <= hi) seg.push(fx(X(pt.t)) + ',' + fx(Y(pt.p))); else if (seg.length) { segs.push(seg); seg = []; } });
         if (seg.length) segs.push(seg);
         segs.forEach(sg => { if (sg.length > 1) body += '<polyline points="' + sg.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="1.1" opacity=".22"/>'; });
       }
-      if (withMA && isMain && pts.length >= 2) {
+      if (withMA && isMain && pts.length >= 3 && !mainFlat) {
         const ema = spanN => {
           const k = 2 / (spanN + 1); let e = pts[0].p; const out = [];
           pts.forEach(pt => { e = pt.p * k + e * (1 - k); out.push({ t: pt.t, p: e }); });
@@ -331,14 +375,26 @@
         body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(ty) + '" y2="' + fx(ty) + '" stroke="' + c + '" stroke-width="1.2" stroke-dasharray="3 4" opacity=".45"/>';
       }
     });
+    const fairUsed = [];
     (Object.keys(ev.fair || {})).forEach(n => {
       const f = ev.fair[n];
-      if (f < lo || f > hi) return;
-      body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(Y(f)) + '" y2="' + fx(Y(f)) + '" stroke="#ffd166" stroke-width="1.4" stroke-dasharray="7 5" opacity=".95" filter="url(#' + uid + 'fg)"/>';
-      tags += '<rect x="' + (padL + plotW + 5) + '" y="' + fx(Y(f) - 9) + '" width="' + (padR - 10) + '" height="18" rx="3" fill="#241a06" stroke="#ffd166" stroke-width="1"/><text x="' + (padL + plotW + 10) + '" y="' + fx(Y(f) + 3.5) + '" fill="#ffd166" font-size="10" font-weight="800" font-family="ui-monospace,Consolas,monospace">F ' + Number(f).toFixed(3) + '</text>';
+      const off = f < lo || f > hi;
+      let yf = YC(f);
+      while (fairUsed.some(y => Math.abs(y - yf) < 17)) yf += 17;
+      fairUsed.push(yf);
+      if (!off) {
+        body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(yf) + '" y2="' + fx(yf) + '" stroke="#ffd166" stroke-width="1.4" stroke-dasharray="7 5" opacity=".95" filter="url(#' + uid + 'fg)"/>';
+      } else {
+        const up = f > hi;
+        body += '<path d="M' + (padL + plotW - 15) + ' ' + fx(up ? yf + 5 : yf - 5) + 'L' + (padL + plotW - 9) + ' ' + fx(yf) + 'L' + (padL + plotW - 15) + ' ' + fx(up ? yf - 5 : yf + 5) + '" fill="none" stroke="#ffd166" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>';
+      }
+      const flabel = 'F ' + Number(f).toFixed(3) + (off ? (f > hi ? ' \u25b4' : ' \u25be') : '');
+      tags += '<rect x="' + (padL + plotW + 5) + '" y="' + fx(yf - 9) + '" width="' + (padR - 10) + '" height="18" rx="3" fill="#241a06" stroke="#ffd166" stroke-width="1"/><text x="' + (padL + plotW + 10) + '" y="' + fx(yf + 3.5) + '" fill="#ffd166" font-size="10" font-weight="800" font-family="ui-monospace,Consolas,monospace">' + flabel + '</text>';
     });
     if (single) {
-      body += '<text x="' + (padL + plotW) + '" y="' + (H - 9) + '" fill="#6f7d8d" font-size="9.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">line dey build · new point every 20 min</text>';
+      body += '<text x="' + (padL + plotW) + '" y="' + (H - 9) + '" fill="#6f7d8d" font-size="9.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">line dey build · new point every 20 min</text>';    }
+    else if (mainFlat) {
+      body += '<text x="' + (padL + plotW) + '" y="' + (H - 9) + '" fill="#6f7d8d" font-size="9.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">odds never move yet · new point every 15-30 min</text>';
     }
     const tvData = JSON.stringify({ W: W, H: H, padL: padL, padT: padT, plotW: plotW, plotH: plotH, lo: lo, hi: hi });
     return '<svg data-tv=\'' + tvData + '\' viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y">' + defs + grid + vgrid + body + tags + '</svg>';
