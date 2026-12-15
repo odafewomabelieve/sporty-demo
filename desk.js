@@ -696,8 +696,60 @@
       '<div class="footnote" style="margin-top:8px">Solid lines = bookmaker price per outcome · dashed gold = our model fair price · thin red/yellow = EMA fast/slow · dashed box = FVG-style value zone. Timeframe chips zoom the window. Left rail tools dey work: trend line, horizontal price line, freehand, box zone, text note (tap two points; drawings dey save on your device per match; ⌫ undo). Bottom pane = market pressure: green bar = price dey fall (money dey enter that outcome), red bar = e dey drift. ☆ star any match put am for your watchlist.</div>' +
       '<div class="odds-box" style="margin-top:10px"><div class="odds-head"><span class="label gold">Market vs fair</span></div>' +
       '<div class="odds-grid" style="display:block">' + valueChips(ev) + '</div></div>' +
+      '<div style="margin-top:14px;border:1px solid rgba(0,229,113,.45);border-radius:14px;padding:14px;background:rgba(0,229,113,.05)">' +
+      '<div style="font-size:11px;font-weight:800;letter-spacing:.12em;color:#00e571;margin-bottom:10px">SHARE THE CHART \ud83d\udc47</div>' +
+      '<button class="btn" data-desk-action="share" style="padding:11px 18px;font-weight:800;font-size:13px">Share this chart</button>' +
+      '<span class="muted small" style="margin-left:10px">e go turn the chart to image you fit share anywhere</span>' +
+      '</div>' +
       '</div>' +
       '</article>';
+  }
+
+  function shareChart() {
+    const evs = (feed && feed.events) || [];
+    const ev = evs.find(e => String(e.id) === String(sel));
+    const svg = document.querySelector('.desk-chart svg[data-tv]');
+    if (!ev || !svg) return;
+    const xml = new XMLSerializer().serializeToString(svg);
+    const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = function () {
+      const W = 1080;
+      const scale = W / 720;
+      const chartH = svg.viewBox.baseVal.height || 380;
+      const head = 150, foot = 90;
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = Math.round(chartH * scale) + head + foot;
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#090e14'; cx.fillRect(0, 0, cv.width, cv.height);
+      cx.fillStyle = '#00e571'; cx.font = '800 34px ui-monospace,Consolas,monospace';
+      cx.fillText((shortTeam(ev.home) + ' / ' + shortTeam(ev.away)).toUpperCase(), 30, 52);
+      cx.fillStyle = '#9aa7b5'; cx.font = '600 24px ui-monospace,Consolas,monospace';
+      cx.fillText((ev.league || '') + ' \u00b7 ' + when(ev.kickoffTs), 30, 88);
+      cx.fillText('1X2 odds movement \u00b7 fair price \u00b7 market pressure', 30, 122);
+      cx.drawImage(img, 30, head, Math.round(720 * scale), Math.round(chartH * scale));
+      cx.fillStyle = '#00e571'; cx.font = '800 26px ui-monospace,Consolas,monospace';
+      cx.fillText('SPORTY DESK \u00b7 sporty analytics', 30, cv.height - 44);
+      cx.fillStyle = '#4a5568'; cx.font = '600 22px ui-monospace,Consolas,monospace';
+      cx.fillText('odafewomabelieve.github.io/sporty-demo', 30, cv.height - 14);
+      URL.revokeObjectURL(url);
+      cv.toBlob(function (blob) {
+        if (!blob) return;
+        const file = new File([blob], 'sporty-desk-chart.png', { type: 'image/png' });
+        const text = shortTeam(ev.home) + ' / ' + shortTeam(ev.away) + ' \u2014 Sporty Desk chart';
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: 'Sporty Desk', text: text }).catch(function () {});
+        } else {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'sporty-desk-' + String(ev.id).replace(/[^a-z0-9]/gi, '').slice(0, 14) + '.png';
+          document.body.appendChild(a); a.click(); a.remove();
+        }
+      }, 'image/png');
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); };
+    img.src = url;
   }
 
   function ageTxt(ev) {
@@ -777,6 +829,7 @@
     }
     else if (a === 'star') { watchToggle(t.getAttribute('data-event')); renderDesk(); e.preventDefault(); }
     else if (a === 'watchOnly') { watchOnly = t.getAttribute('data-on') === '1'; renderDesk(); e.preventDefault(); }
+    else if (a === 'share') { shareChart(); e.preventDefault(); }
   }, true);
 
   window.renderDesk = renderDesk;
