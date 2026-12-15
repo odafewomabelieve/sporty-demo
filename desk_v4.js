@@ -1,0 +1,304 @@
+/* Sporty Desk tab for Sporty Analytics.
+   Runs alongside app.js without touching it: adds the Desk button, takes over
+   the page when the tab is active, and renders odds movement + fair price
+   from /desk.json (built by the backend from odds_history). */
+'use strict';
+(function () {
+  const DESK_TAB = 'desk';
+  let feed = null;
+  let loading = false;
+  let lastLoadedAt = 0;
+  let sel = null;      // selected event id (detail view)
+  let maOn = true;     // moving-average overlay
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[\u0026<>"']/g, c => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function price(o) { return o == null ? '—' : Number(o).toFixed(2); }
+  function signed(g) { return g == null ? '' : (g >= 0 ? '+' : '') + g; }
+  function when(ts) {
+    if (!ts) return 'Time unavailable';
+    const d = new Date(ts * 1000);
+    return d.toLocaleString('en-NG', { weekday: 'short', day: 'numeric', month: 'short',
+      hour: 'numeric', minute: '2-digit', hour12: true }) + ' WAT';
+  }
+  function isActive() {
+    try { return window.state && window.state.tab === DESK_TAB; } catch (e) { return false; }
+  }
+  function pageHead() {
+    try { if (typeof header === 'function') return header(); } catch (e) {}
+    return '';
+  }
+
+  function loadDesk(force) {
+    if (loading) return;
+    if (!force && feed && !feed.error && Date.now() - lastLoadedAt < 120 * 1000) return;
+    loading = true;
+    var base = (typeof API_BASE === 'string') ? API_BASE : '';
+    fetch(base + '/desk.json?t=' + Date.now())
+      .then(r => { if (!r.ok) throw new Error('Desk feed is not ready yet.'); return r.json(); })
+      .then(j => { feed = j; lastLoadedAt = Date.now(); if (isActive()) renderDesk(); })
+      .catch(e => { feed = { error: (e && e.message) || 'Desk feed unavailable' }; if (isActive()) renderDesk(); })
+      .finally(() => { loading = false; });
+  }
+
+  function gapPct(market, fair) {
+    if (!market || !fair || market <= 0 || fair <= 0) return null;
+    return Math.round((market - fair) / fair * 1000) / 10; // % the market pays ABOVE fair
+  }
+  function bestGap(ev) {
+    let best = null;
+    for (const name of Object.keys(ev.current || {})) {
+      const g = gapPct(ev.current[name], ev.fair && ev.fair[name]);
+      if (g != null && (best == null || g > best.g)) best = { name, g };
+    }
+    return best;
+  }
+
+  let chartUid = 0;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  function injectCss() {
+    if (document.getElementById('desk-v4-css')) return;
+    const s = document.createElement('style');
+    s.id = 'desk-v4-css';
+    s.textContent =
+      '.desk-hero{display:flex;align-items:center;gap:9px;margin:2px 0 14px}' +
+      '.desk-hero .live-dot{width:8px;height:8px;border-radius:50%;background:#00e571;box-shadow:0 0 10px #00e571;animation:deskPulse 1.7s ease-in-out infinite;flex:none}' +
+      '@keyframes deskPulse{0%,100%{opacity:1}50%{opacity:.3}}' +
+      '.desk-hero b{font-size:13px;font-weight:800;letter-spacing:.16em;color:#00e571;text-shadow:0 0 14px rgba(0,229,113,.45);text-transform:uppercase}' +
+      '.desk-card{position:relative;background:linear-gradient(180deg,#0c1218,#0a0e13);border:1px solid #1d2530;border-radius:20px;padding:16px 15px 12px;margin-bottom:14px;overflow:hidden;transition:border-color .2s,box-shadow .2s;cursor:default}' +
+      'article.desk-card[data-desk-action="open"]{cursor:pointer}' +
+      '.desk-card:hover{border-color:rgba(0,229,113,.55);box-shadow:0 0 26px rgba(0,229,113,.14)}' +
+      '.desk-card.top{border-color:rgba(0,229,113,.5);box-shadow:0 0 30px rgba(0,229,113,.13)}' +
+      '.desk-rank{font-size:30px;font-weight:800;color:#f0a92e;line-height:1;text-shadow:0 0 16px rgba(240,169,46,.45);min-width:34px;text-align:center;flex:none}' +
+      '.desk-gap{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(0,229,113,.55);background:rgba(0,229,113,.12);color:#00e571;border-radius:999px;padding:5px 12px;font-weight:800;font-size:13px;box-shadow:0 0 16px rgba(0,229,113,.28);white-space:nowrap}' +
+      '.desk-gap.hot{color:#f0a92e;border-color:rgba(240,169,46,.6);background:rgba(240,169,46,.1);box-shadow:0 0 16px rgba(240,169,46,.3)}' +
+      '.desk-label{font-size:9.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#8b99a6}' +
+      '.desk-chart{background:radial-gradient(900px 260px at 50% -40%,rgba(0,229,113,.08),transparent 65%),#090e14;border:1px solid #1d2530;border-radius:14px;padding:10px 6px 4px;margin-top:8px}' +
+      '.desk-chip{display:inline-flex;align-items:baseline;gap:6px;background:#10161f;border:1px solid #243140;border-radius:10px;padding:6px 10px;font-size:12px;margin:0 8px 6px 0}' +
+      '.desk-chip b{font-size:15px;font-weight:800;color:#fff;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}' +
+      '.desk-chip .fair{color:#8b99a6;font-size:10.5px;font-family:ui-monospace,Consolas,monospace}' +
+      '.desk-chip .gapv{font-weight:800;font-size:11px}' +
+      '.gap-up{color:#00e571}.gap-dn{color:#ff6b6b}.gap-hot{color:#f0a92e}' +
+      '.desk-open{font-size:11px;color:#00e571;font-weight:800;letter-spacing:.08em;text-align:right;margin-top:4px;text-shadow:0 0 10px rgba(0,229,113,.35)}';
+    document.head.appendChild(s);
+  }
+
+  const DESK_COLS = ['#00e571', '#7db8e8', '#ff6b6b'];
+
+  function sparkline(ev) {
+    const names = Object.keys(ev.series || {}).slice(0, 3);
+    if (!names.length) return '';
+    let all = [], t0 = Infinity, t1 = -Infinity;
+    names.forEach(n => (ev.series[n] || []).forEach(pt => {
+      all.push(pt.p); t0 = Math.min(t0, pt.t); t1 = Math.max(t1, pt.t);
+    }));
+    if (!all.length) return '';
+    const lo = Math.min(...all) - 0.05, hi = Math.max(...all) + 0.05;
+    const W = 150, H = 40, span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
+    const uid = 'dsk' + (++chartUid);
+    let paths = '', defs = '<defs>';
+    names.forEach((n, i) => {
+      const c = DESK_COLS[i] || '#9aa7b5';
+      defs += '<linearGradient id="' + uid + i + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="' + c + '" stop-opacity=".33"/>' +
+        '<stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient>';
+      const pts = (ev.series[n] || []).map(pt =>
+        ((pt.t - t0) / span * (W - 4) + 2).toFixed(1) + ',' + (H - 3 - (pt.p - lo) / rng * (H - 6)).toFixed(1));
+      if (pts.length) {
+        paths += '<polygon points="' + pts[0].split(',')[0] + ',' + (H - 1) + ' ' + pts.join(' ') + ' ' + pts[pts.length - 1].split(',')[0] + ',' + (H - 1) + '" fill="url(#' + uid + i + ')"/>';
+        paths += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 3px ' + c + ')"/>';
+      }
+    });
+    defs += '</defs>';
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" style="flex:none">' + defs + paths + '</svg>';
+  }
+
+  function gapPct(market, fair) {
+    if (!market || !fair || market <= 0 || fair <= 0) return null;
+    return Math.round((market - fair) / fair * 1000) / 10;
+  }
+  function bestGap(ev) {
+    let best = null;
+    for (const name of Object.keys(ev.current || {})) {
+      const g = gapPct(ev.current[name], ev.fair && ev.fair[name]);
+      if (g != null && (best == null || g > best.g)) best = { name, g };
+    }
+    return best;
+  }
+  function gapPill(g) {
+    if (g == null) return '';
+    const hot = g >= 8;
+    return '<span class="desk-gap' + (hot ? ' hot' : '') + '">' + (hot ? '\u26a1 ' : '') + signed(g) + '%</span>';
+  }
+
+  function valueChips(ev) {
+    const names = Object.keys(ev.current || {});
+    if (!names.length) return '<span class="muted small">No market price yet</span>';
+    return names.map(n => {
+      const g = gapPct(ev.current[n], ev.fair && ev.fair[n]);
+      const short = n === ev.home ? 'Home' : n === ev.away ? 'Away' : 'Draw';
+      const gv = g == null ? '' : '<span class="gapv ' + (g >= 8 ? 'gap-hot' : g >= 0 ? 'gap-up' : 'gap-dn') + '">' + signed(g) + '%</span>';
+      const fv = ev.fair && ev.fair[n] ? '<span class="fair">fair ' + price(ev.fair[n]) + '</span>' : '';
+      return '<span class="desk-chip"><span class="desk-label" style="letter-spacing:.06em">' + esc(short) + '</span><b>' + price(ev.current[n]) + '</b>' + fv + gv + '</span>';
+    }).join('');
+  }
+
+  function bigChart(ev, W0, H0, withMa) {
+    const W = W0 || 640, H = H0 || 280, withMA = withMa !== false;
+    const names = Object.keys(ev.series || {});
+    if (!names.length) return '<div class="muted small">Odds history never started for this match yet.</div>';
+    let all = [], t0 = Infinity, t1 = -Infinity;
+    names.forEach(n => (ev.series[n] || []).forEach(pt => {
+      all.push(pt.p); t0 = Math.min(t0, pt.t); t1 = Math.max(t1, pt.t);
+    }));
+    (Object.keys(ev.fair || {})).forEach(n => all.push(ev.fair[n]));
+    const lo = Math.min(...all) - 0.1, hi = Math.max(...all) + 0.1;
+    const span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
+    const padL = 46, padR = 12, padT = 18, padB = 26;
+    const tset = new Set();
+    names.forEach(n => (ev.series[n] || []).forEach(pt => tset.add(pt.t)));
+    const single = tset.size <= 1;
+    const X = t => single ? (padL + (W - padL - padR) * 0.42).toFixed(1)
+      : ((t - t0) / span * (W - padL - padR) + padL).toFixed(1);
+    const Y = p => (H - padB - (p - lo) / rng * (H - padB - padT)).toFixed(1);
+    const uid = 'dsk' + (++chartUid);
+    let defs = '<defs>';
+    names.forEach((n, i) => {
+      const c = DESK_COLS[i] || '#9aa7b5';
+      defs += '<linearGradient id="' + uid + 'g' + i + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="' + c + '" stop-opacity=".34"/>' +
+        '<stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient>';
+      defs += '<filter id="' + uid + 'f' + i + '" x="-30%" y="-30%" width="160%" height="160%">' +
+        '<feDropShadow dx="0" dy="0" stdDeviation="3.2" flood-color="' + c + '" flood-opacity=".9"/></filter>';
+    });
+    defs += '<filter id="' + uid + 'fg" x="-30%" y="-30%" width="160%" height="160%">' +
+      '<feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#ffd166" flood-opacity=".8"/></filter></defs>';
+    let grid = '', i;
+    for (i = 0; i <= 3; i++) {
+      const p = lo + rng * i / 3;
+      grid += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(p) + '" y2="' + Y(p) + '" stroke="#1a2430" stroke-width="1"/>' +
+        '<text x="' + (padL - 6) + '" y="' + (Number(Y(p)) + 3.5) + '" fill="#7d8b9b" font-size="10.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">' + p.toFixed(2) + '</text>';
+    }
+    let body = '';
+    names.forEach((n, idx) => {
+      const pts = ev.series[n] || [];
+      if (!pts.length) return;
+      const c = DESK_COLS[idx] || '#9aa7b5';
+      const xy = pts.map(pt => X(pt.t) + ',' + Y(pt.p));
+      body += '<polygon points="' + xy[0].split(',')[0] + ',' + (H - padB) + ' ' + xy.join(' ') + ' ' + xy[xy.length - 1].split(',')[0] + ',' + (H - padB) + '" fill="url(#' + uid + 'g' + idx + ')"/>';
+      body += '<polyline points="' + xy.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
+      const last = pts[pts.length - 1];
+      body += '<circle cx="' + X(last.t) + '" cy="' + Y(last.p) + '" r="9" fill="' + c + '" opacity=".16"/>' +
+        '<circle cx="' + X(last.t) + '" cy="' + Y(last.p) + '" r="3.8" fill="' + c + '" filter="url(#' + uid + 'f' + idx + ')"/>';
+      const short = n === ev.home ? 'Home' : n === ev.away ? 'Away' : 'Draw';
+      if (Number(X(last.t)) < W - padR - 44) {
+        body += '<text x="' + (Number(X(last.t)) + 11) + '" y="' + (Number(Y(last.p)) - 7) + '" fill="' + c + '" font-size="11.5" font-weight="800" font-family="ui-monospace,Consolas,monospace">' + price(last.p) + '</text>' +
+          '<text x="' + (Number(X(last.t)) + 11) + '" y="' + (Number(Y(last.p)) + 5) + '" fill="#6f7d8d" font-size="9" font-weight="700">' + esc(short) + '</text>';
+      }
+      if (withMA && pts.length >= 3) {
+        const w = Math.min(4, pts.length - 1);
+        const ma = pts.map((_, k) => {
+          const s = pts.slice(Math.max(0, k - w), k + 1);
+          return { t: pts[k].t, p: s.reduce((a, b) => a + b.p, 0) / s.length };
+        });
+        body += '<polyline points="' + ma.map(m => X(m.t) + ',' + Y(m.p)).join(' ') + '" fill="none" stroke="' + c + '" stroke-width="1.3" stroke-dasharray="5 4" opacity=".55"/>';
+      }
+    });
+    (Object.keys(ev.fair || {})).forEach(n => {
+      const f = ev.fair[n];
+      if (f < lo || f > hi) return;
+      body += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(f) + '" y2="' + Y(f) + '" stroke="#ffd166" stroke-width="1.4" stroke-dasharray="7 5" opacity=".95" filter="url(#' + uid + 'fg)"/>';
+      const short = n === ev.home ? 'FAIR HOME' : n === ev.away ? 'FAIR AWAY' : 'FAIR DRAW';
+      body += '<text x="' + (W - padR) + '" y="' + (Number(Y(f)) - 5) + '" fill="#ffd166" font-size="9.5" font-weight="800" letter-spacing="1" text-anchor="end" font-family="ui-monospace,Consolas,monospace">' + esc(short) + ' ' + price(f) + '</text>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + defs + grid + body + '</svg>';
+  }
+
+  function detail(ev) {
+    const bg = bestGap(ev);
+    return '<article class="desk-card top" style="cursor:default;margin-bottom:16px">' +
+      '<div class="card-top small"><span class="badge mono">' + esc(ev.league) + '</span>' +
+      '<span class="muted mono">' + esc(when(ev.kickoffTs)) + '</span></div>' +
+      '<div class="teams"><div class="team">' + esc(ev.home) + '</div><span class="vs">VS</span>' +
+      '<div class="team">' + esc(ev.away) + '</div></div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+      '<div style="margin:8px 0 2px"><button class="btn secondary" data-desk-action="ma">' + (maOn ? 'Hide MA overlay' : 'Show MA overlay') + '</button> ' +
+      '<button class="btn secondary" data-desk-action="back">All matches</button></div>' + gapPill(bg ? bg.g : null) + '</div>' +
+      '<div class="desk-chart">' + bigChart(ev) + '</div>' +
+      '<div class="footnote" style="margin-top:8px">Solid glow line = bookmaker price · dashed gold = our model fair price · thin dash = moving average. Market price sitting ABOVE fair = value signal.</div>' +
+      '<div class="odds-box" style="margin-top:12px"><div class="odds-head"><span class="label gold">Market vs fair</span></div>' +
+      '<div class="odds-grid" style="display:block">' + valueChips(ev) + '</div></div>' +
+      '</article>';
+  }
+
+  function ageTxt(ev) {
+    const t = ev.lastSeen || 0;
+    if (!t) return '';
+    const a = Math.max(0, Math.floor(Date.now() / 1000 - t));
+    if (a < 7200) return 'fresh';
+    if (a < 86400) return Math.round(a / 3600) + 'h old';
+    return Math.round(a / 86400) + 'd old';
+  }
+  function listRow(ev, rank) {
+    const bg = bestGap(ev);
+    const age = ageTxt(ev);
+    return '<article class="desk-card' + (rank === 1 ? ' top' : '') + '" data-desk-action="open" data-event="' + esc(ev.id) + '" role="button" tabindex="0">' +
+      '<div style="display:flex;gap:12px;align-items:center">' +
+      '<span class="desk-rank">' + rank + '</span>' +
+      '<div style="flex:1;min-width:0"><div class="desk-label">' + esc(ev.league || ev.sport) + (age ? ' \u00b7 ' + esc(age) : '') + '</div>' +
+      '<div style="font-weight:800;font-size:15.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(ev.home) + ' <span class="vs">vs</span> ' + esc(ev.away) + '</div></div>' +
+      gapPill(bg ? bg.g : null) + '</div>' +
+      '<div class="desk-chart">' + bigChart(ev, 640, 120, false) + '</div>' +
+      '<div style="margin-top:8px">' + valueChips(ev) + '</div>' +
+      '<div class="desk-open">full chart \u25b8</div>' +
+      '</article>';
+  }
+
+  function renderDesk() {
+    injectCss();
+    const app = document.querySelector('#app');
+    if (!app) return;
+    let body;
+    if (!feed) body = '<article class="card"><div class="muted small">Loading the desk…</div></article>';
+    else if (feed.error) body = '<article class="card"><div class="small">Desk feed problem: ' + esc(feed.error) + '</div><div class="footnote">Refresh in a moment — the desk service dey come up.</div></article>';
+    else {
+      const evs = (feed.events || []).slice();
+      evs.sort((a, b) => { const ga = bestGap(a), gb = bestGap(b); return (gb ? gb.g : -1) - (ga ? ga.g : -1); });
+      if (!evs.length) {
+        body = '<article class="card"><div class="small">No price history collected yet.</div>' +
+          '<div class="footnote">History collection start when this build land — price snapshots dey enter every ~20 minutes. Matches go show here as their first snapshots land, with the movement line growing from there. Check back small small.</div></article>';
+      } else if (sel) {
+        const ev = evs.find(e => String(e.id) === String(sel));
+        body = ev ? detail(ev) : '<article class="card"><div class="muted small">That match don comot from the desk window.</div><button class="btn secondary" data-desk-action="back">All matches</button></article>';
+      } else {
+        body = '<div class="small muted" style="margin:4px 0 10px">Ranked by value gap: how far the market price dey above our model fair price. <span class="gold">green = bookmaker price</span> · <span style="color:#ffd166">gold dash = our fair price</span>. Tap a match for the full chart.</div>' + evs.map(listRow).join('');
+      }
+    }
+    app.innerHTML = pageHead() +
+      '<div class="desk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
+      '<span class="small muted" style="margin-left:auto">' + (feed && feed.generatedAt ? 'updated ' + esc(dateTime(new Date(feed.generatedAt).getTime() / 1000)) : '') + '</span></div>' + body;
+  }
+
+  function select(evId) { sel = evId; renderDesk(); window.scrollTo(0, 0); }
+
+  document.addEventListener('click', function (e) {
+    const t = e.target.closest('[data-desk-action]');
+    if (!t) return;
+    const a = t.getAttribute('data-desk-action');
+    if (a === 'open') { select(t.getAttribute('data-event')); e.preventDefault(); }
+    else if (a === 'back') { sel = null; renderDesk(); window.scrollTo(0, 0); e.preventDefault(); }
+    else if (a === 'ma') { maOn = !maOn; renderDesk(); e.preventDefault(); }
+  }, true);
+
+  window.renderDesk = renderDesk;
+  window.loadDesk = function () {
+    if (sel && feed && !(feed.events || []).some(e => String(e.id) === String(sel))) sel = null;
+    loadDesk(false);
+    if (!feed) renderDesk();
+  };
+  setInterval(function () { if (isActive() && !loading) loadDesk(true); }, 120 * 1000);
+})();
