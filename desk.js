@@ -184,7 +184,36 @@
     }).join('');
   }
 
-  let tvZoom = 'ALL';
+  let tvZoom = '1D';
+  let tvSel = null;    // outcome the main chart line follows (user pick)
+
+  // The MAIN series is the one the price axis fits tight around, TradingView-style:
+  // the user's pick if they tapped a chip, else the outcome that actually moved most
+  // (relative range), else the one with the biggest gap to fair.
+  function mainSeries(ev) {
+    const names = Object.keys(ev.series || {});
+    if (tvSel && names.indexOf(tvSel) !== -1) return tvSel;
+    let bestV = -1, main = null;
+    names.forEach(n => {
+      const pts = ev.series[n] || [];
+      if (pts.length < 2) return;
+      let mn = Infinity, mx = -Infinity, sum = 0;
+      pts.forEach(pt => { mn = Math.min(mn, pt.p); mx = Math.max(mx, pt.p); sum += pt.p; });
+      const v = (mx - mn) / Math.max(sum / pts.length, 0.01);
+      if (v > bestV) { bestV = v; main = n; }
+    });
+    if (!main) {
+      let bestG = -1;
+      names.forEach(n => {
+        const pts = ev.series[n] || [];
+        if (!pts.length) return;
+        const f = ev.fair && ev.fair[n];
+        const g = f ? Math.abs(pts[pts.length - 1].p - f) / Math.max(f, 0.01) : 0;
+        if (g > bestG) { bestG = g; main = n; }
+      });
+    }
+    return main || names[0] || null;
+  }
   const TV_ZOOMS = { '20M': 1200, '1H': 3600, '4H': 14400, '1D': 86400, '3D': 259200, 'ALL': 0 };
   function sym3(s) {
     const w = String(s || '').replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/);
@@ -201,9 +230,17 @@
     if (zs && isFinite(tMax)) names.forEach(n => { ev.series[n] = (ev.series[n] || []).filter(pt => pt.t >= tMax - zs); });
     let all = [], t0 = Infinity, t1 = -Infinity;
     names.forEach(n => (ev.series[n] || []).forEach(pt => { all.push(pt.p); t0 = Math.min(t0, pt.t); t1 = Math.max(t1, pt.t); }));
-    (Object.keys(ev.fair || {})).forEach(n => all.push(ev.fair[n]));
     if (!all.length) return '<div class="muted small">No price points inside this window yet — tap ALL.</div>';
-    const lo = Math.min(...all) - 0.04, hi = Math.max(...all) + 0.04;
+    // Axis fits the MAIN outcome tight (its own range + its fair price), like one asset on TradingView.
+    const main = mainSeries(ev) || names[0];
+    const mainPts = ev.series[main] || [];
+    const mainFair = ev.fair && ev.fair[main];
+    let mVals = mainPts.map(pt => pt.p);
+    if (mainFair != null) mVals = mVals.concat([mainFair]);
+    if (!mVals.length) mVals = all;
+    const vlo = Math.min.apply(null, mVals), vhi = Math.max.apply(null, mVals);
+    const vpad = Math.max(0.02, (vhi - vlo) * 0.12);
+    const lo = vlo - vpad, hi = vhi + vpad;
     const span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
     const padL = 14, padR = 72, padT = 26, padB = 28;
     const plotW = W - padL - padR, plotH = H - padT - padB;
@@ -246,16 +283,26 @@
       const c = DESK_COLS[idx] || '#9aa7b5';
       const f = ev.fair && ev.fair[n];
       const last = pts[pts.length - 1];
-      if (!zoneDrawn && f && Math.abs(last.p - f) / Math.max(f, 0.01) > 0.02) {
+      const isMain = n === main;
+      if (!zoneDrawn && isMain && f && Math.abs(last.p - f) / Math.max(f, 0.01) > 0.02) {
         zoneDrawn = true;
         const hot = last.p > f;
-        const y1 = Math.min(Y(f), Y(last.p)), y2 = Math.max(Y(f), Y(last.p));
+        let y1 = Math.min(Y(f), Y(last.p)), y2 = Math.max(Y(f), Y(last.p));
+        const zoneMax = plotH * 0.2;
+        if (y2 - y1 > zoneMax) y2 = y1 + zoneMax;
         body += '<rect x="' + padL + '" y="' + fx(y1) + '" width="' + fx(plotW) + '" height="' + fx(Math.max(2, y2 - y1)) + '" fill="' + (hot ? 'rgba(0,229,113,.09)' : 'rgba(248,113,113,.09)') + '" stroke="' + (hot ? 'rgba(0,229,113,.45)' : 'rgba(248,113,113,.45)') + '" stroke-width="1" stroke-dasharray="5 4"/>';
         body += '<text x="' + fx(padL + plotW - 8) + '" y="' + fx(Number(y1) + 13) + '" fill="' + (hot ? '#7de3a8' : '#f8a5a5') + '" font-size="9.5" font-weight="700" text-anchor="end">' + (hot ? 'FVG' : 'NO VALUE') + '</text>';
       }
-      const xy = pts.map(pt => fx(X(pt.t)) + ',' + fx(Y(pt.p)));
-      body += '<polyline points="' + xy.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
-      if (withMA && pts.length >= 2) {
+      if (isMain) {
+        const xy = pts.map(pt => fx(X(pt.t)) + ',' + fx(Y(pt.p)));
+        body += '<polyline points="' + xy.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
+      } else {
+        let seg = [], segs = [];
+        pts.forEach(pt => { if (pt.p >= lo && pt.p <= hi) seg.push(fx(X(pt.t)) + ',' + fx(Y(pt.p))); else if (seg.length) { segs.push(seg); seg = []; } });
+        if (seg.length) segs.push(seg);
+        segs.forEach(sg => { if (sg.length > 1) body += '<polyline points="' + sg.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="1.1" opacity=".22"/>'; });
+      }
+      if (withMA && isMain && pts.length >= 2) {
         const ema = spanN => {
           const k = 2 / (spanN + 1); let e = pts[0].p; const out = [];
           pts.forEach(pt => { e = pt.p * k + e * (1 - k); out.push({ t: pt.t, p: e }); });
@@ -267,8 +314,10 @@
         if (!maLegendDone) maLegendDone = true;
       }
       const ty = Y(last.p);
-      if (idx === 0) body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(ty) + '" y2="' + fx(ty) + '" stroke="' + c + '" stroke-width="1" stroke-dasharray="2 4" opacity=".55"/>';
-      tags += '<rect x="' + (padL + plotW + 5) + '" y="' + fx(ty - 9) + '" width="' + (padR - 10) + '" height="18" rx="3" fill="' + c + '"/><text x="' + (padL + plotW + 10) + '" y="' + fx(ty + 3.5) + '" fill="#04121c" font-size="10.5" font-weight="800" font-family="ui-monospace,Consolas,monospace">' + Number(last.p).toFixed(3) + '</text>';
+      if (isMain) {
+        body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(ty) + '" y2="' + fx(ty) + '" stroke="' + c + '" stroke-width="1" stroke-dasharray="2 4" opacity=".55"/>';
+        tags += '<rect x="' + (padL + plotW + 5) + '" y="' + fx(ty - 9) + '" width="' + (padR - 10) + '" height="18" rx="3" fill="' + c + '"/><text x="' + (padL + plotW + 10) + '" y="' + fx(ty + 3.5) + '" fill="#04121c" font-size="10.5" font-weight="800" font-family="ui-monospace,Consolas,monospace">' + Number(last.p).toFixed(3) + '</text>';
+      }
       if (single) {
         body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(ty) + '" y2="' + fx(ty) + '" stroke="' + c + '" stroke-width="1.2" stroke-dasharray="3 4" opacity=".45"/>';
       }
@@ -357,6 +406,15 @@
     const stripGlyphs = ['⌖', '╱', '⌒', 'T', '✎', '✐', '⊹', '─', '◇', '⌫'];
     const strip = stripGlyphs.map(g => '<span style="padding:3px 7px;color:#8b93a1;font-size:12px">' + g + '</span>').join('');
     const em = tvEmas(ev);
+    const mainK = mainSeries(ev);
+    const outChips = () => skeys.map(k => {
+      const pts2 = ev.series[k] || [];
+      if (!pts2.length) return '';
+      const lp = pts2[pts2.length - 1].p;
+      const on = k === mainK;
+      let lbl = k; try { lbl = normName(k) || k; } catch (err2) {}
+      return '<button data-desk-action="selout" data-out="' + esc(k) + '" style="flex:none;border:1px solid ' + (on ? 'rgba(0,229,113,.7)' : '#1d2530') + ';background:' + (on ? 'rgba(0,229,113,.12)' : '#0d1218') + ';color:' + (on ? '#00e571' : '#9aa7b5') + ';font-size:10px;font-weight:700;padding:3px 7px;border-radius:6px;cursor:pointer;white-space:nowrap;font-family:ui-monospace,Consolas,monospace">' + esc(lbl) + ' ' + Number(lp).toFixed(2) + '</button>';
+    }).join('');
     const indRow = maOn
       ? '<div><span style="color:#c7d2dd;font-weight:700">EMA fast close</span> ' + (em ? '<span style="color:#ef5350;font-weight:700">' + Number(em.f).toFixed(3) + '</span> <span style="color:#f6c344;font-weight:700">' + Number(em.s).toFixed(3) + '</span>' : '') + '</div>' +
         '<div><span style="color:#b48cff;font-weight:700">VALUE ZONES (FVG)</span></div>'
@@ -374,6 +432,7 @@
       '<span style="font-size:11.5px;color:#c7d2dd;font-weight:700">' + esc(shortTeam(ev.home) + ' / ' + shortTeam(ev.away)) + '</span>' +
       '<span style="font-size:10px;color:#787d8b">· 1X2 odds ·</span>' +
       '<span style="font-size:10px;background:rgba(0,229,113,.12);color:#00e571;border-radius:4px;padding:2px 6px;font-weight:700">odds feed</span>' +
+      '<span style="display:flex;gap:3px;margin-left:6px;overflow-x:auto;scrollbar-width:none">' + outChips() + '</span>' +
       '<span style="margin-left:auto;font-size:12px;font-weight:800;font-family:ui-monospace,Consolas,monospace">' + (pLast != null ? Number(pLast).toFixed(3) + ' ' : '') + chTxt + '</span>' +
       '</div>' +
       '<div style="padding:4px 10px 5px;border-bottom:1px solid #1a222e;font-size:10.5px;font-family:ui-monospace,Consolas,monospace;line-height:1.5">' + indRow + '</div>' +
@@ -455,6 +514,7 @@
     else if (a === 'back') { sel = null; renderDesk(); window.scrollTo(0, 0); e.preventDefault(); }
     else if (a === 'ma') { maOn = !maOn; renderDesk(); e.preventDefault(); }
     else if (a === 'zoom') { tvZoom = t.getAttribute('data-zoom') || 'ALL'; renderDesk(); e.preventDefault(); }
+    else if (a === 'selout') { tvSel = t.getAttribute('data-out') || null; renderDesk(); e.preventDefault(); }
   }, true);
 
   window.renderDesk = renderDesk;
