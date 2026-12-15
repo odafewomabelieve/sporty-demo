@@ -332,8 +332,8 @@ function render(){
  if(state.tab==='wall'||state.tab==='lab')state.tab='board';
  // Preserve expanded history while cache refreshes replace the view.
  for(const details of app.querySelectorAll('details[data-history-key]'))state.openHistory[details.dataset.historyKey]=details.open;
- if(state.tab==='nba'&&window.renderNba)window.renderNba();else app.innerHTML=(state.tab==='board'?board():state.tab==='top'?renderTop():state.tab==='slip'?slip():state.tab==='results'?renderResults():state.tab==='record'?recordView():state.tab==='game'?gameView():placeholder(state.tab))+shareModal();
- nav.innerHTML=[['board','Board'],['nba','NBA'],['top','Top 20'],['record','Record'],['results','Results'],['game','Game'],['slip',`Slip (${state.slip.length})`]].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
+ if(state.tab==='nba'&&window.renderNba)window.renderNba();else if(state.tab==='desk'&&window.renderDesk)window.renderDesk();else app.innerHTML=(state.tab==='board'?board():state.tab==='top'?renderTop():state.tab==='slip'?slip():state.tab==='results'?renderResults():state.tab==='record'?recordView():state.tab==='game'?gameView():placeholder(state.tab))+shareModal();
+ nav.innerHTML=[['board','Board'],['nba','NBA'],['desk','Desk'],['top','Top 20'],['record','Record'],['results','Results'],['game','Game'],['slip',`Slip (${state.slip.length})`]].map(([id,label])=>`<button class="${state.tab===id?'active':''}" data-action="tab" data-value="${id}" ${state.tab===id?'aria-current="page"':''}>${label}</button>`).join('');
  if(state.shareId)refreshSharePreview();
 }
 document.addEventListener('click',e=>{
@@ -343,7 +343,7 @@ document.addEventListener('click',e=>{
  if(action==='details'){state.openDetails[fixture]=!state.openDetails[fixture];if(state.openDetails[fixture]){if(!state.details[fixture])loadDetails(fixture,lookup)}render();return}
  if(action==='retryDetails'){loadDetails(fixture,lookup);return}
  if(action==='game-submit'){gameSubmitForm();return}
-if(action==='tab'){state.tab=value;if(value==='nba'&&window.loadNba)window.loadNba();if(value==='results'||value==='record')loadResults();if(value==='game')loadGame();window.scrollTo(0,0)}
+if(action==='tab'){state.tab=value;if(value==='nba'&&window.loadNba)window.loadNba();if(value==='desk'&&window.loadDesk)window.loadDesk();if(value==='results'||value==='record')loadResults();if(value==='game')loadGame();window.scrollTo(0,0)}
  else if(action==='results-filter')state.resultsFilter=value;
  else if(action==='results-refresh')loadResults();
 else if(action==='results-date'){state.tab='results';state.resultsFilter=value;render();window.scrollTo(0,0)}
