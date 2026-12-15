@@ -109,7 +109,6 @@
       const pts = (ev.series[n] || []).map(pt =>
         ((pt.t - t0) / span * (W - 4) + 2).toFixed(1) + ',' + (H - 3 - (pt.p - lo) / rng * (H - 6)).toFixed(1));
       if (pts.length) {
-        paths += '<polygon points="' + pts[0].split(',')[0] + ',' + (H - 1) + ' ' + pts.join(' ') + ' ' + pts[pts.length - 1].split(',')[0] + ',' + (H - 1) + '" fill="url(#' + uid + i + ')"/>';
         paths += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 3px ' + c + ')"/>';
       }
     });
@@ -135,12 +134,50 @@
     return '<span class="desk-gap' + (hot ? ' hot' : '') + '">' + (hot ? '\u26a1 ' : '') + signed(g) + '%</span>';
   }
 
+
+  function normName(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function labelFor(ev, n) {
+    const nn = normName(n);
+    if (/draw/.test(nn)) return 'DRAW';
+    const h = normName(ev.home), a = normName(ev.away);
+    const fits = (long, short) => long && short && short.length >= 4 && (long.indexOf(short) >= 0 || short.indexOf(long) >= 0);
+    if (fits(h, nn)) return 'HOME';
+    if (fits(a, nn)) return 'AWAY';
+    return null;
+  }
+  function labelsMap(ev) {
+    const keys = Object.keys((ev && ev.series) || {});
+    const out = {};
+    keys.forEach((k, i) => {
+      out[k] = labelFor(ev, k) || (keys.length === 3 ? ['HOME', 'DRAW', 'AWAY'][i] : keys.length === 2 ? (i ? 'AWAY' : 'HOME') : 'S' + (i + 1));
+    });
+    return out;
+  }
+  function shortTeam(s) {
+    const skip = new Set(['&', 'FC', 'CF', 'AFC', 'CFC', 'SC', 'ACF', 'US', 'CA', 'RC', 'CD', 'UD', 'SS', 'CALCIO', 'DE']);
+    const toks = String(s || '').split(/\s+/).filter(t => t && !skip.has(t.toUpperCase()));
+    let out = toks.slice(0, 2).join(' ');
+    if (out.length > 14) out = out.slice(0, 14).trimEnd();
+    return out || s;
+  }
+  function matchStrip(ev) {
+    const evs = (feed && feed.events) || [];
+    if (!evs.length) return '';
+    return '<div style="display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:4px 2px 6px;margin-bottom:6px;scrollbar-width:none">' +
+      evs.map(x => {
+        const on = String(x.id) === String(ev.id);
+        const bg = bestGap(x);
+        const gv = bg && bg.g != null ? ' <span style="color:#f0a92e">' + (bg.g > 0 ? '+' : '') + bg.g.toFixed(1) + '%</span>' : '';
+        return '<a href="#" data-desk-action="open" data-event="' + esc(x.id) + '" style="flex:none;display:inline-block;padding:8px 12px;border-radius:10px;border:1px solid ' + (on ? 'rgba(0,229,113,.8)' : '#1d2530') + ';background:' + (on ? 'rgba(0,229,113,.13)' : '#0d1218') + ';color:' + (on ? '#00e571' : '#c7d2dd') + ';text-decoration:none;font-size:11.5px;font-weight:700;white-space:nowrap;box-shadow:' + (on ? '0 0 14px rgba(0,229,113,.25)' : 'none') + '">' +
+          esc(shortTeam(x.home)) + ' v ' + esc(shortTeam(x.away)) + gv + '</a>';
+      }).join('') + '</div>';
+  }
   function valueChips(ev) {
     const names = Object.keys(ev.current || {});
     if (!names.length) return '<span class="muted small">No market price yet</span>';
     return names.map(n => {
       const g = gapPct(ev.current[n], ev.fair && ev.fair[n]);
-      const short = n === ev.home ? 'Home' : n === ev.away ? 'Away' : 'Draw';
+      const short = ({ HOME: 'Home', AWAY: 'Away', DRAW: 'Draw' })[labelsMap(ev)[n]] || n;
       const gv = g == null ? '' : '<span class="gapv ' + (g >= 8 ? 'gap-hot' : g >= 0 ? 'gap-up' : 'gap-dn') + '">' + signed(g) + '%</span>';
       const fv = ev.fair && ev.fair[n] ? '<span class="fair">fair ' + price(ev.fair[n]) + '</span>' : '';
       return '<span class="desk-chip"><span class="desk-label" style="letter-spacing:.06em">' + esc(short) + '</span><b>' + price(ev.current[n]) + '</b>' + fv + gv + '</span>';
@@ -196,7 +233,7 @@
     let body = '', tags = '', legendItems = [];
     names.forEach((n, i) => {
       const c = DESK_COLS[i] || '#9aa7b5';
-      legendItems.push({ c: c, t: n === ev.home ? 'HOME' : n === ev.away ? 'AWAY' : 'DRAW' });
+      legendItems.push({ c: c, t: labelsMap(ev)[n] || n });
     });
     let maLegendDone = false, zoneDrawn = false;
     names.forEach((n, idx) => {
@@ -213,7 +250,6 @@
         if (!compact) body += '<text x="' + (padL + 8) + '" y="' + fx(Number(y1) + 14) + '" fill="' + (hot ? '#00e571' : '#f87171') + '" font-size="9.5" font-weight="800" letter-spacing="1">' + (hot ? 'VALUE ZONE' : 'NO VALUE') + '</text>';
       }
       const xy = pts.map(pt => fx(X(pt.t)) + ',' + fx(Y(pt.p)));
-      body += '<polygon points="' + fx(X(pts[0].t)) + ',' + (padT + plotH) + ' ' + xy.join(' ') + ' ' + fx(X(last.t)) + ',' + (padT + plotH) + '" fill="url(#' + uid + 'g' + idx + ')"/>';
       body += '<polyline points="' + xy.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
       if (withMA && pts.length >= 2) {
         const ema = spanN => {
@@ -254,7 +290,7 @@
 
   function detail(ev) {
     const bg = bestGap(ev);
-    return '<article class="desk-card top" style="cursor:default;margin-bottom:16px">' +
+    return '<article class="desk-card top" style="cursor:default;margin-bottom:16px">' + matchStrip(ev) +
       '<div class="card-top small"><span class="badge mono">' + esc(ev.league) + '</span>' +
       '<span class="muted mono">' + esc(when(ev.kickoffTs)) + '</span></div>' +
       '<div class="teams"><div class="team">' + esc(ev.home) + '</div><span class="vs">VS</span>' +
@@ -262,8 +298,8 @@
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
       '<div style="margin:8px 0 2px"><button class="btn secondary" data-desk-action="ma">' + (maOn ? 'Hide MA overlay' : 'Show MA overlay') + '</button> ' +
       '<button class="btn secondary" data-desk-action="back">All matches</button></div>' + gapPill(bg ? bg.g : null) + '</div>' +
-      '<div class="desk-chart">' + bigChart(ev) + '</div>' +
-      '<div class="footnote" style="margin-top:8px">Solid glow line = bookmaker price · dashed gold = our model fair price · thin dash = moving average. Market price sitting ABOVE fair = value signal.</div>' +
+      '<div class="desk-chart">' + bigChart(ev, 720, 420) + '</div>' +
+      '<div class="footnote" style="margin-top:8px">Glow line = bookmaker price · dashed gold = our model fair price · thin red = MA fast · thin yellow = MA slow. Green box = VALUE ZONE (market price sitting above fair = value signal).</div>' +
       '<div class="odds-box" style="margin-top:12px"><div class="odds-head"><span class="label gold">Market vs fair</span></div>' +
       '<div class="odds-grid" style="display:block">' + valueChips(ev) + '</div></div>' +
       '</article>';
