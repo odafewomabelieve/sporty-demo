@@ -34,6 +34,8 @@
   .strong { background:#1a7f37; color:#fff; }
   .ok { background:#21262d; color:#8b949e; }
   .weak { background:#b62324; color:#fff; }
+  .weakest { background:#7f1d1d; color:#fff; }
+  .medium { background:#9e6a03; color:#fff; }
   .started { background:#9e6a03; color:#fff; }
   .noscore { background:#30363d; color:#e6edf3; }
   .prob { font-variant-numeric: tabular-nums; font-weight:700; white-space:nowrap; margin-left:auto; }
@@ -114,13 +116,13 @@
   var code = document.getElementById('code'), legsEl = document.getElementById('legs'),
       list = document.getElementById('leglist'), status = document.getElementById('status'),
       sum = document.getElementById('summary'), result = document.getElementById('result'),
-      cutoff = 0.50, legs = [], S = null;
+      cutoff = 0.60, legs = [], S = null;
   function show(el, on) { el.classList.toggle('hide', !on); }
   function busy(msg) { show(status, true); status.textContent = msg || ''; }
 
   function verdictBadge(l) {
-    var cls = {strong:'strong', ok:'ok', weak:'weak', started:'started'}[l.verdict] || 'noscore';
-    var label = {strong:'STRONG', ok:'OKAY', weak:'WEAK', started:'DON START'}[l.verdict];
+    var cls = {high:'strong', medium:'medium', weak:'weak', weakest:'weakest', started:'started'}[l.verdict] || 'noscore';
+    var label = {high:'HIGH', medium:'MEDIUM', weak:'WEAK', weakest:'WEAKEST', started:'DON START'}[l.verdict];
     if (l.verdict === 'no score') label = l.started ? 'DON START' : 'NO SCORE';
     return '<span class="badge ' + cls + '">' + label + '</span>';
   }
@@ -128,12 +130,14 @@
   function draw() {
     sum.innerHTML = '';
     var n = legs.filter(function(l){ return l.checked; }).length;
-    var counts = {weak:0, started:0, noscore:0};
+    var counts = {weak:0, weakest:0, started:0, noscore:0};
     legs.forEach(function(l){ if (l.verdict==='weak') counts.weak++;
+      else if (l.verdict==='weakest') counts.weakest++;
       else if (l.verdict==='started'|| (l.verdict==='no score'&&l.started)) counts.started++;
       else if (l.verdict==='no score') counts.noscore++; });
     sum.innerHTML = '<span class="chip">' + legs.length + ' games</span>' +
       '<span class="chip">' + n + ' keep</span>' +
+      (counts.weakest ? '<span class="chip">' + counts.weakest + ' weakest</span>' : '') +
       (counts.weak ? '<span class="chip">' + counts.weak + ' weak</span>' : '') +
       (counts.started ? '<span class="chip">' + counts.started + ' don start</span>' : '') +
       (counts.noscore ? '<span class="chip">' + counts.noscore + ' no score</span>' : '');
@@ -174,7 +178,7 @@
       .then(function(r) {
         if (r.code !== 200) { busy(r.j && r.j.error || 'No gree load. Try again.'); return; }
         S = r.j; legs = (r.j.legs || []).map(function(l){ return Object.assign({checked:true}, l); });
-        legs.forEach(function(l){ l.checked = !(l.verdict === 'weak'); });  // weak ones pre-unticked
+        legs.forEach(function(l){ l.checked = !(l.verdict === 'weak' || l.verdict === 'weakest'); });  // weak + weakest pre-unticked
         cutoff = (r.j.summary && r.j.summary.weak_cut) || cutoff;
         busy(''); show(legsEl, true); draw();
       })
@@ -182,7 +186,7 @@
   }
 
   document.getElementById('cutweak').addEventListener('click', function() {
-    legs.forEach(function(l){ if (l.verdict === 'weak') l.checked = false; });
+    legs.forEach(function(l){ if (l.verdict === 'weak' || l.verdict === 'weakest') l.checked = false; });
     draw();
   });
   document.getElementById('keepall').addEventListener('click', function() {
