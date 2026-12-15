@@ -194,6 +194,9 @@
       const last = pts[pts.length - 1];
       body += '<circle cx="' + X(last.t) + '" cy="' + Y(last.p) + '" r="9" fill="' + c + '" opacity=".16"/>' +
         '<circle cx="' + X(last.t) + '" cy="' + Y(last.p) + '" r="3.8" fill="' + c + '" filter="url(#' + uid + 'f' + idx + ')"/>';
+      if (single) {
+        body += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(last.p) + '" y2="' + Y(last.p) + '" stroke="' + c + '" stroke-width="1.2" stroke-dasharray="3 4" opacity=".45"/>';
+      }
       const short = n === ev.home ? 'Home' : n === ev.away ? 'Away' : 'Draw';
       if (Number(X(last.t)) < W - padR - 44) {
         body += '<text x="' + (Number(X(last.t)) + 11) + '" y="' + (Number(Y(last.p)) - 7) + '" fill="' + c + '" font-size="11.5" font-weight="800" font-family="ui-monospace,Consolas,monospace">' + price(last.p) + '</text>' +
@@ -215,6 +218,9 @@
       const short = n === ev.home ? 'FAIR HOME' : n === ev.away ? 'FAIR AWAY' : 'FAIR DRAW';
       body += '<text x="' + (W - padR) + '" y="' + (Number(Y(f)) - 5) + '" fill="#ffd166" font-size="9.5" font-weight="800" letter-spacing="1" text-anchor="end" font-family="ui-monospace,Consolas,monospace">' + esc(short) + ' ' + price(f) + '</text>';
     });
+    if (single) {
+      grid += '<text x="' + (W - padR) + '" y="' + (H - 8) + '" fill="#6f7d8d" font-size="9.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">line dey build \u00b7 new point every 20 min</text>';
+    }
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + defs + grid + body + '</svg>';
   }
 
