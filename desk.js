@@ -184,18 +184,28 @@
     }).join('');
   }
 
+  let tvZoom = 'ALL';
+  const TV_ZOOMS = { '20M': 1200, '1H': 3600, '4H': 14400, '1D': 86400, '3D': 259200, 'ALL': 0 };
+  function sym3(s) {
+    const w = String(s || '').replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/);
+    const a = (w[0] || '').slice(0, 3), b = w[1] ? w[1].slice(0, 3) : '';
+    return ((a + (b ? '/' + b : '')) || 'SYM').toUpperCase();
+  }
   function bigChart(ev, W0, H0, withMa) {
-    const W = W0 || 640, H = H0 || 300, withMA = withMa !== false, compact = !withMA;
-    const names = Object.keys(ev.series || {});
+    const W = W0 || 640, H = H0 || 300, withMA = withMa !== false;
+    const names = Object.keys(ev.series || {}).slice();
     if (!names.length) return '<div class="muted small">Odds history never started for this match yet.</div>';
+    let tMax = -Infinity;
+    names.forEach(n => (ev.series[n] || []).forEach(pt => { tMax = Math.max(tMax, pt.t); }));
+    const zs = TV_ZOOMS[tvZoom] || 0;
+    if (zs && isFinite(tMax)) names.forEach(n => { ev.series[n] = (ev.series[n] || []).filter(pt => pt.t >= tMax - zs); });
     let all = [], t0 = Infinity, t1 = -Infinity;
-    names.forEach(n => (ev.series[n] || []).forEach(pt => {
-      all.push(pt.p); t0 = Math.min(t0, pt.t); t1 = Math.max(t1, pt.t);
-    }));
+    names.forEach(n => (ev.series[n] || []).forEach(pt => { all.push(pt.p); t0 = Math.min(t0, pt.t); t1 = Math.max(t1, pt.t); }));
     (Object.keys(ev.fair || {})).forEach(n => all.push(ev.fair[n]));
-    const lo = Math.min(...all) - 0.08, hi = Math.max(...all) + 0.08;
+    if (!all.length) return '<div class="muted small">No price points inside this window yet — tap ALL.</div>';
+    const lo = Math.min(...all) - 0.04, hi = Math.max(...all) + 0.04;
     const span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
-    const padL = 14, padR = 66, padT = 30, padB = 26;
+    const padL = 14, padR = 72, padT = 26, padB = 28;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const tset = new Set();
     names.forEach(n => (ev.series[n] || []).forEach(pt => tset.add(pt.t)));
@@ -203,39 +213,33 @@
     const X = t => single ? padL + plotW * 0.35 : padL + (t - t0) / span * plotW;
     const Y = p => padT + plotH - (p - lo) / rng * plotH;
     const fx = v => Number(v).toFixed(1);
-    const uid = 'dsk' + (++chartUid);
+    const uid = 'tv' + (++chartUid);
     let defs = '<defs>';
     names.forEach((n, i) => {
       const c = DESK_COLS[i] || '#9aa7b5';
-      defs += '<linearGradient id="' + uid + 'g' + i + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c + '" stop-opacity=".30"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient>';
-      defs += '<filter id="' + uid + 'f' + i + '" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="3.2" flood-color="' + c + '" flood-opacity=".9"/></filter>';
+      defs += '<filter id="' + uid + 'f' + i + '" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="' + c + '" flood-opacity=".8"/></filter>';
     });
-    defs += '<filter id="' + uid + 'fg" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#ffd166" flood-opacity=".8"/></filter></defs>';
+    defs += '<filter id="' + uid + 'fg" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="2.2" flood-color="#ffd166" flood-opacity=".8"/></filter></defs>';
     let grid = '';
-    const ticks = 6;
+    const ticks = 12;
     for (let i = 0; i <= ticks; i++) {
       const p = lo + rng * i / ticks, y = Y(p);
-      grid += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#1c2836" stroke-width="1"/>';
-      grid += '<line x1="' + (padL + plotW) + '" x2="' + (padL + plotW + 4) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#3a4654" stroke-width="1"/>';
-      grid += '<text x="' + (padL + plotW + 8) + '" y="' + fx(y + 3.5) + '" fill="#8b98a8" font-size="10.5" font-weight="700" font-family="ui-monospace,Consolas,monospace">' + p.toFixed(2) + '</text>';
+      grid += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#1a222e" stroke-width="1"/>';
+      grid += '<line x1="' + (padL + plotW) + '" x2="' + (padL + plotW + 5) + '" y1="' + fx(y) + '" y2="' + fx(y) + '" stroke="#3a4654" stroke-width="1"/>';
+      grid += '<text x="' + (padL + plotW + 9) + '" y="' + fx(y + 3.5) + '" fill="#9598a1" font-size="10" font-weight="600" font-family="ui-monospace,Consolas,monospace">' + p.toFixed(3) + '</text>';
     }
     let vgrid = '';
     if (!single) {
-      const vt = 4;
+      const vt = 6;
       for (let i = 0; i <= vt; i++) {
         const t = t0 + span * i / vt, x = X(t);
-        vgrid += '<line x1="' + fx(x) + '" x2="' + fx(x) + '" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="#141d27" stroke-width="1"/>';
+        vgrid += '<line x1="' + fx(x) + '" x2="' + fx(x) + '" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="#141c26" stroke-width="1"/>';
         const d = new Date(t * 1000);
         const lbl = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-        vgrid += '<text x="' + fx(x) + '" y="' + (H - 8) + '" fill="#7d8b9b" font-size="9.5" font-weight="700" text-anchor="middle" font-family="ui-monospace,Consolas,monospace">' + lbl + '</text>';
+        vgrid += '<text x="' + fx(x) + '" y="' + (H - 9) + '" fill="#787d8b" font-size="10" font-weight="600" text-anchor="middle" font-family="ui-monospace,Consolas,monospace">' + lbl + '</text>';
       }
     }
-    let body = '', tags = '', legendItems = [];
-    names.forEach((n, i) => {
-      const c = DESK_COLS[i] || '#9aa7b5';
-      legendItems.push({ c: c, t: labelsMap(ev)[n] || n });
-    });
-    let maLegendDone = false, zoneDrawn = false;
+    let body = '', tags = '', maLegendDone = false, zoneDrawn = false;
     names.forEach((n, idx) => {
       const pts = ev.series[n] || [];
       if (!pts.length) return;
@@ -246,11 +250,11 @@
         zoneDrawn = true;
         const hot = last.p > f;
         const y1 = Math.min(Y(f), Y(last.p)), y2 = Math.max(Y(f), Y(last.p));
-        body += '<rect x="' + padL + '" y="' + fx(y1) + '" width="' + fx(plotW) + '" height="' + fx(Math.max(2, y2 - y1)) + '" fill="' + (hot ? 'rgba(0,229,113,.10)' : 'rgba(248,113,113,.10)') + '" stroke="' + (hot ? 'rgba(0,229,113,.28)' : 'rgba(248,113,113,.28)') + '" stroke-width="1"/>';
-        if (!compact) body += '<text x="' + (padL + 8) + '" y="' + fx(Number(y1) + 14) + '" fill="' + (hot ? '#00e571' : '#f87171') + '" font-size="9.5" font-weight="800" letter-spacing="1">' + (hot ? 'VALUE ZONE' : 'NO VALUE') + '</text>';
+        body += '<rect x="' + padL + '" y="' + fx(y1) + '" width="' + fx(plotW) + '" height="' + fx(Math.max(2, y2 - y1)) + '" fill="' + (hot ? 'rgba(0,229,113,.09)' : 'rgba(248,113,113,.09)') + '" stroke="' + (hot ? 'rgba(0,229,113,.45)' : 'rgba(248,113,113,.45)') + '" stroke-width="1" stroke-dasharray="5 4"/>';
+        body += '<text x="' + fx(padL + plotW - 8) + '" y="' + fx(Number(y1) + 13) + '" fill="' + (hot ? '#7de3a8' : '#f8a5a5') + '" font-size="9.5" font-weight="700" text-anchor="end">' + (hot ? 'FVG' : 'NO VALUE') + '</text>';
       }
       const xy = pts.map(pt => fx(X(pt.t)) + ',' + fx(Y(pt.p)));
-      body += '<polyline points="' + xy.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
+      body += '<polyline points="' + xy.join(' ') + '" fill="none" stroke="' + c + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + uid + 'f' + idx + ')"/>';
       if (withMA && pts.length >= 2) {
         const ema = spanN => {
           const k = 2 / (spanN + 1); let e = pts[0].p; const out = [];
@@ -258,12 +262,13 @@
           return out;
         };
         const fast = ema(2), slow = ema(5);
-        body += '<polyline points="' + fast.map(m => fx(X(m.t)) + ',' + fx(Y(m.p))).join(' ') + '" fill="none" stroke="#ef5350" stroke-width="1.5" opacity=".92"/>';
-        body += '<polyline points="' + slow.map(m => fx(X(m.t)) + ',' + fx(Y(m.p))).join(' ') + '" fill="none" stroke="#f6c344" stroke-width="1.5" opacity=".92"/>';
-        if (!maLegendDone) { legendItems.push({ c: '#ef5350', t: 'MA fast' }, { c: '#f6c344', t: 'MA slow' }); maLegendDone = true; }
+        body += '<polyline points="' + fast.map(m => fx(X(m.t)) + ',' + fx(Y(m.p))).join(' ') + '" fill="none" stroke="#ef5350" stroke-width="1.4" opacity=".92"/>';
+        body += '<polyline points="' + slow.map(m => fx(X(m.t)) + ',' + fx(Y(m.p))).join(' ') + '" fill="none" stroke="#f6c344" stroke-width="1.4" opacity=".92"/>';
+        if (!maLegendDone) maLegendDone = true;
       }
       const ty = Y(last.p);
-      tags += '<rect x="' + (padL + plotW + 4) + '" y="' + fx(ty - 9) + '" width="' + (padR - 8) + '" height="18" rx="3" fill="' + c + '"/><text x="' + (padL + plotW + 10) + '" y="' + fx(ty + 3.5) + '" fill="#04121c" font-size="10.5" font-weight="800" font-family="ui-monospace,Consolas,monospace">' + price(last.p) + '</text>';
+      if (idx === 0) body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(ty) + '" y2="' + fx(ty) + '" stroke="' + c + '" stroke-width="1" stroke-dasharray="2 4" opacity=".55"/>';
+      tags += '<rect x="' + (padL + plotW + 5) + '" y="' + fx(ty - 9) + '" width="' + (padR - 10) + '" height="18" rx="3" fill="' + c + '"/><text x="' + (padL + plotW + 10) + '" y="' + fx(ty + 3.5) + '" fill="#04121c" font-size="10.5" font-weight="800" font-family="ui-monospace,Consolas,monospace">' + Number(last.p).toFixed(3) + '</text>';
       if (single) {
         body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(ty) + '" y2="' + fx(ty) + '" stroke="' + c + '" stroke-width="1.2" stroke-dasharray="3 4" opacity=".45"/>';
       }
@@ -272,36 +277,124 @@
       const f = ev.fair[n];
       if (f < lo || f > hi) return;
       body += '<line x1="' + padL + '" x2="' + (padL + plotW) + '" y1="' + fx(Y(f)) + '" y2="' + fx(Y(f)) + '" stroke="#ffd166" stroke-width="1.4" stroke-dasharray="7 5" opacity=".95" filter="url(#' + uid + 'fg)"/>';
-      tags += '<rect x="' + (padL + plotW + 4) + '" y="' + fx(Y(f) - 9) + '" width="' + (padR - 8) + '" height="18" rx="3" fill="#241a06" stroke="#ffd166" stroke-width="1"/><text x="' + (padL + plotW + 10) + '" y="' + fx(Y(f) + 3.5) + '" fill="#ffd166" font-size="10" font-weight="800" font-family="ui-monospace,Consolas,monospace">F ' + price(f) + '</text>';
+      tags += '<rect x="' + (padL + plotW + 5) + '" y="' + fx(Y(f) - 9) + '" width="' + (padR - 10) + '" height="18" rx="3" fill="#241a06" stroke="#ffd166" stroke-width="1"/><text x="' + (padL + plotW + 10) + '" y="' + fx(Y(f) + 3.5) + '" fill="#ffd166" font-size="10" font-weight="800" font-family="ui-monospace,Consolas,monospace">F ' + Number(f).toFixed(3) + '</text>';
     });
     if (single) {
-      body += '<text x="' + (padL + plotW) + '" y="' + (H - 8) + '" fill="#6f7d8d" font-size="9.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">line dey build \u00b7 new point every 20 min</text>';
+      body += '<text x="' + (padL + plotW) + '" y="' + (H - 9) + '" fill="#6f7d8d" font-size="9.5" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace">line dey build · new point every 20 min</text>';
     }
-    if (!compact) {
-      let lx = padL + 6;
-      legendItems.forEach(it => {
-        const w = it.t.length * 6.6 + 16;
-        body += '<rect x="' + fx(lx) + '" y="6" width="' + fx(w) + '" height="17" rx="8.5" fill="rgba(11,16,22,.78)" stroke="#1d2530"/><circle cx="' + fx(lx + 10) + '" cy="14.5" r="3" fill="' + it.c + '"/><text x="' + fx(lx + 17) + '" y="18" fill="#c7d2dd" font-size="9.5" font-weight="700">' + esc(it.t) + '</text>';
-        lx += w + 6;
+    const tvData = JSON.stringify({ W: W, H: H, padL: padL, padT: padT, plotW: plotW, plotH: plotH, lo: lo, hi: hi });
+    return '<svg data-tv=\'' + tvData + '\' viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y">' + defs + grid + vgrid + body + tags + '</svg>';
+  }
+
+  function wireCross() {
+    const NS = 'http://www.w3.org/2000/svg';
+    document.querySelectorAll('svg[data-tv]').forEach(function (svg) {
+      if (svg.getAttribute('data-wired')) return;
+      svg.setAttribute('data-wired', '1');
+      let d = null;
+      try { d = JSON.parse(svg.getAttribute('data-tv')); } catch (err) { d = null; }
+      if (!d) return;
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('style', 'display:none;pointer-events:none');
+      const vl = document.createElementNS(NS, 'line');
+      vl.setAttribute('stroke', '#6b7480'); vl.setAttribute('stroke-dasharray', '3 3'); vl.setAttribute('stroke-width', '1');
+      const hl = vl.cloneNode(false);
+      const bx = document.createElementNS(NS, 'rect');
+      bx.setAttribute('width', '54'); bx.setAttribute('height', '16'); bx.setAttribute('rx', '2');
+      bx.setAttribute('fill', '#131722'); bx.setAttribute('stroke', '#4a5568'); bx.setAttribute('stroke-width', '1');
+      const bt = document.createElementNS(NS, 'text');
+      bt.setAttribute('fill', '#e8eaed'); bt.setAttribute('font-size', '10'); bt.setAttribute('font-weight', '700');
+      bt.setAttribute('text-anchor', 'middle'); bt.setAttribute('font-family', 'ui-monospace,Consolas,monospace');
+      [vl, hl, bx, bt].forEach(el => g.appendChild(el));
+      svg.appendChild(g);
+      svg.addEventListener('mousemove', function (e) {
+        const r = svg.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width * d.W, y = (e.clientY - r.top) / r.height * d.H;
+        if (x < d.padL || x > d.padL + d.plotW || y < d.padT || y > d.padT + d.plotH) { g.setAttribute('style', 'display:none;pointer-events:none'); return; }
+        g.setAttribute('style', 'pointer-events:none');
+        vl.setAttribute('x1', x); vl.setAttribute('x2', x); vl.setAttribute('y1', d.padT); vl.setAttribute('y2', d.padT + d.plotH);
+        hl.setAttribute('x1', d.padL); hl.setAttribute('x2', d.padL + d.plotW); hl.setAttribute('y1', y); hl.setAttribute('y2', y);
+        const p = d.lo + (d.padT + d.plotH - y) / d.plotH * (d.hi - d.lo);
+        const py = Math.min(Math.max(y, d.padT + 8), d.padT + d.plotH - 8);
+        bx.setAttribute('x', d.padL + d.plotW + 4); bx.setAttribute('y', py - 8);
+        bt.setAttribute('x', d.padL + d.plotW + 31); bt.setAttribute('y', py + 3.5);
+        bt.textContent = p.toFixed(3);
       });
+      svg.addEventListener('mouseleave', function () { g.setAttribute('style', 'display:none;pointer-events:none'); });
+    });
+  }
+
+  function tvEmas(ev) {
+    const keys = Object.keys(ev.series || {});
+    for (const k of keys) {
+      const pts = ev.series[k] || [];
+      if (pts.length >= 2) {
+        const kF = 2 / 3, kS = 2 / 6;
+        let eF = pts[0].p, eS = pts[0].p;
+        pts.forEach(pt => { eF = pt.p * kF + eF * (1 - kF); eS = pt.p * kS + eS * (1 - kS); });
+        return { f: eF, s: eS };
+      }
     }
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + defs + grid + vgrid + body + tags + '</svg>';
+    return null;
   }
 
   function detail(ev) {
     const bg = bestGap(ev);
-    return '<article class="desk-card top" style="cursor:default;margin-bottom:16px">' + matchStrip(ev) +
-      '<div class="card-top small"><span class="badge mono">' + esc(ev.league) + '</span>' +
-      '<span class="muted mono">' + esc(when(ev.kickoffTs)) + '</span></div>' +
-      '<div class="teams"><div class="team">' + esc(ev.home) + '</div><span class="vs">VS</span>' +
-      '<div class="team">' + esc(ev.away) + '</div></div>' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
-      '<div style="margin:8px 0 2px"><button class="btn secondary" data-desk-action="ma">' + (maOn ? 'Hide MA overlay' : 'Show MA overlay') + '</button> ' +
-      '<button class="btn secondary" data-desk-action="back">All matches</button></div>' + gapPill(bg ? bg.g : null) + '</div>' +
-      '<div class="desk-chart">' + bigChart(ev, 720, 420) + '</div>' +
-      '<div class="footnote" style="margin-top:8px">Glow line = bookmaker price · dashed gold = our model fair price · thin red = MA fast · thin yellow = MA slow. Green box = VALUE ZONE (market price sitting above fair = value signal).</div>' +
-      '<div class="odds-box" style="margin-top:12px"><div class="odds-head"><span class="label gold">Market vs fair</span></div>' +
+    const syms = sym3(ev.home) + '/' + sym3(ev.away);
+    let pFirst = null, pLast = null;
+    const skeys = Object.keys(ev.series || {});
+    for (const k of skeys) {
+      const pts = ev.series[k] || [];
+      if (pts.length) { pFirst = pts[0].p; pLast = pts[pts.length - 1].p; break; }
+    }
+    const ch = (pFirst != null && pLast != null) ? pLast - pFirst : null;
+    const chPct = (ch != null && pFirst) ? ch / pFirst * 100 : null;
+    const chTxt = ch == null ? '' : '<span style="color:' + (ch >= 0 ? '#00e571' : '#ff6b6b') + ';font-weight:800;font-family:ui-monospace,Consolas,monospace">' + (ch >= 0 ? '+' : '') + Number(ch).toFixed(3) + ' (' + (ch >= 0 ? '+' : '') + (chPct == null ? '0.0' : chPct.toFixed(1)) + '%)</span>';
+    const tfs = ['20M', '1H', '4H', '1D', '3D', 'ALL'];
+    const tfBtns = z => tfs.map(t => '<button data-desk-action="zoom" data-zoom="' + t + '" style="flex:none;border:0;background:' + (tvZoom === t ? 'rgba(0,229,113,.14)' : 'transparent') + ';color:' + (tvZoom === t ? '#00e571' : '#c7d2dd') + ';font-size:11px;font-weight:700;padding:6px 8px;border-radius:7px;cursor:pointer;font-family:ui-monospace,Consolas,monospace">' + t + '</button>').join('');
+    const railGlyphs = ['✛', '⌁', '⌒', 'T', '✎', '⊹', '⌇', '⊙', '▤', '◌', '⌫'];
+    const rail = railGlyphs.map(g => '<div style="width:34px;height:31px;display:flex;align-items:center;justify-content:center;color:#8b93a1;font-size:13px;border-bottom:1px solid #151c26">' + g + '</div>').join('');
+    const stripGlyphs = ['⌖', '╱', '⌒', 'T', '✎', '✐', '⊹', '─', '◇', '⌫'];
+    const strip = stripGlyphs.map(g => '<span style="padding:3px 7px;color:#8b93a1;font-size:12px">' + g + '</span>').join('');
+    const em = tvEmas(ev);
+    const indRow = maOn
+      ? '<div><span style="color:#c7d2dd;font-weight:700">EMA fast close</span> ' + (em ? '<span style="color:#ef5350;font-weight:700">' + Number(em.f).toFixed(3) + '</span> <span style="color:#f6c344;font-weight:700">' + Number(em.s).toFixed(3) + '</span>' : '') + '</div>' +
+        '<div><span style="color:#b48cff;font-weight:700">VALUE ZONES (FVG)</span></div>'
+      : '<div><span style="color:#787d8b">EMA overlay hidden — tap Show MA overlay</span></div>';
+    return '<article class="desk-card top" style="cursor:default;margin-bottom:16px;padding:0;overflow:hidden">' +
+      '<div style="padding:10px 12px 0">' + matchStrip(ev) + '</div>' +
+      '<div style="background:#0b1016;border:1px solid #1d2530;border-radius:12px;margin:0 10px 10px;overflow:hidden">' +
+      '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #1a222e">' +
+      '<span style="font-weight:800;font-size:13.5px;color:#e8eaed;font-family:ui-monospace,Consolas,monospace">' + esc(syms) + '</span>' +
+      '<span style="color:#4a5568">＋</span><span style="color:#4a5568">⇅</span>' +
+      '<div style="display:flex;gap:2px;margin-left:8px;overflow-x:auto;scrollbar-width:none">' + tfBtns() + '</div>' +
+      '<span style="margin-left:auto;color:#5a6472;font-size:12px">⧉ ⚡ ⟲</span>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #1a222e;flex-wrap:wrap">' +
+      '<span style="font-size:11.5px;color:#c7d2dd;font-weight:700">' + esc(shortTeam(ev.home) + ' / ' + shortTeam(ev.away)) + '</span>' +
+      '<span style="font-size:10px;color:#787d8b">· 1X2 odds ·</span>' +
+      '<span style="font-size:10px;background:rgba(0,229,113,.12);color:#00e571;border-radius:4px;padding:2px 6px;font-weight:700">odds feed</span>' +
+      '<span style="margin-left:auto;font-size:12px;font-weight:800;font-family:ui-monospace,Consolas,monospace">' + (pLast != null ? Number(pLast).toFixed(3) + ' ' : '') + chTxt + '</span>' +
+      '</div>' +
+      '<div style="padding:4px 10px 5px;border-bottom:1px solid #1a222e;font-size:10.5px;font-family:ui-monospace,Consolas,monospace;line-height:1.5">' + indRow + '</div>' +
+      '<div style="display:flex;align-items:center;gap:2px;padding:2px 6px;border-bottom:1px solid #1a222e">' + strip + '<span style="margin-left:auto;color:#5a6472;font-size:11px">⌄</span></div>' +
+      '<div style="display:flex;align-items:stretch">' +
+      '<div style="flex:none;background:#0b1016">' + rail + '</div>' +
+      '<div class="desk-chart" style="flex:1;min-width:0">' + bigChart(ev, 720, 430) + '</div>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-top:1px solid #1a222e;flex-wrap:wrap">' +
+      '<span style="font-weight:800;font-size:11px;color:#00e571;letter-spacing:.04em">▰▰ SPORTY DESK</span>' +
+      '<div style="display:flex;gap:2px;margin:0 auto">' + tfBtns() + '</div>' +
+      '<span class="muted mono" style="font-size:10px">' + esc(ev.league || '') + ' · ' + esc(when(ev.kickoffTs)) + '</span>' +
+      '</div>' +
+      '</div>' +
+      '<div style="padding:0 12px 12px">' +
+      '<div style="margin:10px 0 0"><button class="btn secondary" data-desk-action="ma">' + (maOn ? 'Hide MA overlay' : 'Show MA overlay') + '</button> ' +
+      '<button class="btn secondary" data-desk-action="back">All matches</button></div>' +
+      '<div class="footnote" style="margin-top:8px">Solid lines = bookmaker price per outcome · dashed gold = our model fair price · thin red/yellow = EMA fast/slow · dashed box = FVG-style value zone (market above fair = value). Timeframe chips zoom the price window.</div>' +
+      '<div class="odds-box" style="margin-top:10px"><div class="odds-head"><span class="label gold">Market vs fair</span></div>' +
       '<div class="odds-grid" style="display:block">' + valueChips(ev) + '</div></div>' +
+      '</div>' +
       '</article>';
   }
 
@@ -316,15 +409,13 @@
   function listRow(ev, rank) {
     const bg = bestGap(ev);
     const age = ageTxt(ev);
-    return '<article class="desk-card' + (rank === 1 ? ' top' : '') + '" data-desk-action="open" data-event="' + esc(ev.id) + '" role="button" tabindex="0">' +
-      '<div style="display:flex;gap:12px;align-items:center">' +
-      '<span class="desk-rank">' + rank + '</span>' +
-      '<div style="flex:1;min-width:0"><div class="desk-label">' + esc(ev.league || ev.sport) + (age ? ' \u00b7 ' + esc(age) : '') + '</div>' +
-      '<div style="font-weight:800;font-size:15.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(ev.home) + ' <span class="vs">vs</span> ' + esc(ev.away) + '</div></div>' +
-      gapPill(bg ? bg.g : null) + '</div>' +
-      '<div class="desk-chart">' + bigChart(ev, 640, 120, false) + '</div>' +
-      '<div style="margin-top:8px">' + valueChips(ev) + '</div>' +
-      '<div class="desk-open">full chart \u25b8</div>' +
+    const cur = ev.current || {};
+    const px = bg && cur[bg.name] != null ? cur[bg.name] : (Object.keys(cur).length ? cur[Object.keys(cur)[0]] : null);
+    return '<article class="desk-card" data-desk-action="open" data-event="' + esc(ev.id) + '" role="button" tabindex="0" style="display:flex;align-items:center;gap:10px">' +
+      '<span class="desk-rank" style="flex:none">' + rank + '</span>' +
+      '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px;font-family:ui-monospace,Consolas,monospace;letter-spacing:.02em">' + esc(sym3(ev.home) + '/' + sym3(ev.away)) + '</div>' +
+      '<div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">' + esc(ev.home + ' / ' + ev.away) + ' · ' + esc(ev.league || ev.sport) + (age ? ' · ' + esc(age) : '') + '</div></div>' +
+      '<div style="text-align:right;flex:none"><div style="font-weight:800;font-size:14px;font-family:ui-monospace,Consolas,monospace">' + (px != null ? price(px) : '—') + '</div><div style="margin-top:3px">' + gapPill(bg ? bg.g : null) + '</div></div>' +
       '</article>';
   }
 
@@ -345,12 +436,13 @@
         const ev = evs.find(e => String(e.id) === String(sel));
         body = ev ? detail(ev) : '<article class="card"><div class="muted small">That match don comot from the desk window.</div><button class="btn secondary" data-desk-action="back">All matches</button></article>';
       } else {
-        body = '<div class="small muted" style="margin:4px 0 10px">Ranked by value gap: how far the market price dey above our model fair price. <span class="gold">green = bookmaker price</span> · <span style="color:#ffd166">gold dash = our fair price</span>. Tap a match for the full chart.</div>' + evs.map(listRow).join('');
+        body = '<div class="small muted" style="margin:4px 0 10px">Ranked by value gap: how far the market price dey above our model fair price. <span class="gold">green = bookmaker price</span> · <span style="color:#ffd166">gold dash = our fair price</span>. Tap a symbol to load the full chart.</div>' + evs.map(listRow).join('');
       }
     }
     app.innerHTML = pageHead() +
       '<div class="desk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
       '<span class="small muted" style="margin-left:auto">' + (feed && feed.generatedAt ? 'updated ' + esc(dateTime(new Date(feed.generatedAt).getTime() / 1000)) : '') + '</span></div>' + body;
+    wireCross();
   }
 
   function select(evId) { sel = evId; renderDesk(); window.scrollTo(0, 0); }
@@ -362,6 +454,7 @@
     if (a === 'open') { select(t.getAttribute('data-event')); e.preventDefault(); }
     else if (a === 'back') { sel = null; renderDesk(); window.scrollTo(0, 0); e.preventDefault(); }
     else if (a === 'ma') { maOn = !maOn; renderDesk(); e.preventDefault(); }
+    else if (a === 'zoom') { tvZoom = t.getAttribute('data-zoom') || 'ALL'; renderDesk(); e.preventDefault(); }
   }, true);
 
   window.renderDesk = renderDesk;
