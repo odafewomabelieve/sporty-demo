@@ -190,6 +190,13 @@
   let tool = 'cross';   // active drawing tool on the left rail
   let watchOnly = false;
   let views = {}; // evId -> { lo, hi } manual price scale (user zoom/pan)
+  let deskRange = {}; // evId -> last rendered { lo, hi }, so the zoom buttons know the current scale
+  if (!document.getElementById('fo-desk-fs-style')) {
+    const st = document.createElement('style');
+    st.id = 'fo-desk-fs-style';
+    st.textContent = 'article:fullscreen{background:#0b0f14;padding:6px;overflow:auto}article.fs-fake{position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;background:#0b0f14;padding:6px;overflow:auto}';
+    document.head.appendChild(st);
+  }
 
   // ---- watchlist + drawings: saved on this device, per match ----
   function loadJson(key, fallback) {
@@ -304,7 +311,8 @@
     else if (mainFair != null && mainFair > hi && mainFair - hi < (hi - lo) * 0.5) hi = mainFair + vpad;
     const view = views[ev.id];
     if (view && isFinite(view.lo) && isFinite(view.hi) && view.hi - view.lo >= 0.002) { lo = view.lo; hi = view.hi; }
-    const span = Math.max(1, t1 - t0), rng = Math.max(0.01, hi - lo);
+    deskRange[ev.id] = { lo: lo, hi: hi };
+    const span = Math.max(1, t1 - t0), rng = Math.max(0.004, hi - lo);
     const padL = 14, padR = 72, padT = 26, padB = 28;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const drawPane = mainPts.length >= 2;
@@ -838,7 +846,11 @@
       '<span style="font-weight:800;font-size:15px;color:#e8eaed;font-family:ui-monospace,Consolas,monospace">' + esc(syms) + '</span>' +
       '<span style="color:#4a5568">＋</span><span style="color:#4a5568">⇅</span>' +
       '<div style="display:flex;gap:2px;margin-left:8px;overflow-x:auto;scrollbar-width:none">' + tfBtns() + '</div>' +
+      '<button data-desk-action="zoomout" data-event="' + esc(ev.id) + '" title="Shrink the odds scale" style="border:0;background:transparent;color:#5a6472;font-size:14px;font-weight:700;cursor:pointer;padding:2px 5px">−</button>' +
+      '<button data-desk-action="zoomin" data-event="' + esc(ev.id) + '" title="Grow the odds scale" style="border:0;background:transparent;color:#5a6472;font-size:14px;font-weight:700;cursor:pointer;padding:2px 5px">+</button>' +
       '<button data-desk-action="fit" data-event="' + esc(ev.id) + '" title="Reset zoom: back to auto-fit" style="margin-left:auto;border:0;background:transparent;color:' + (views[ev.id] ? '#00e571' : '#5a6472') + ';font-size:13px;font-weight:700;cursor:pointer;padding:2px 6px">⧢ fit</button>' +
+      '<button data-desk-action="fs" data-event="' + esc(ev.id) + '" title="Full screen chart" style="border:0;background:transparent;color:#5a6472;font-size:13px;font-weight:700;cursor:pointer;padding:2px 4px">⛶</button>' +
+
       '</div>' +
       '<div data-desk-action="picker" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #1a222e;flex-wrap:wrap;cursor:pointer">' +
       '<button data-desk-action="star" data-event="' + esc(ev.id) + '" title="Watchlist" style="border:0;background:transparent;color:' + (watchHas(ev.id) ? '#f0a92e' : '#4a5568') + ';font-size:16px;cursor:pointer;padding:0 2px;line-height:1">' + (watchHas(ev.id) ? '\u2605' : '\u2606') + '</button>' +
@@ -1000,6 +1012,29 @@
     else if (a === 'star') { watchToggle(t.getAttribute('data-event')); renderDesk(); e.preventDefault(); }
     else if (a === 'watchOnly') { watchOnly = t.getAttribute('data-on') === '1'; renderDesk(); e.preventDefault(); }
     else if (a === 'fit') { delete views[t.getAttribute('data-event')]; renderDesk(); e.preventDefault(); }
+    else if (a === 'zoomin' || a === 'zoomout') {
+      const eid = t.getAttribute('data-event');
+      const r = deskRange[eid] || { lo: 2.4, hi: 2.6 };
+      const f = a === 'zoomin' ? 0.8 : 1.25;
+      const mid = (r.lo + r.hi) / 2;
+      const span2 = Math.min(Math.max((r.hi - r.lo) * f, 0.002), 0.6);
+      views[eid] = { lo: mid - span2 / 2, hi: mid + span2 / 2 };
+      renderDesk(); e.preventDefault();
+    }
+    else if (a === 'fs') {
+      const eid = t.getAttribute('data-event');
+      const svg0 = document.querySelector('svg[data-event="' + eid + '"]');
+      const box = svg0 ? (svg0.closest('article') || svg0.parentNode) : null;
+      if (box) {
+        if (document.fullscreenElement || box.classList.contains('fs-fake')) {
+          if (document.fullscreenElement) document.exitFullscreen();
+          box.classList.remove('fs-fake');
+        } else if (box.requestFullscreen) { box.requestFullscreen(); }
+        else if (box.webkitRequestFullscreen) { box.webkitRequestFullscreen(); }
+        else { box.classList.add('fs-fake'); }
+      }
+      e.preventDefault();
+    }
     else if (a === 'share') { shareChart(); e.preventDefault(); }
   }, true);
 
