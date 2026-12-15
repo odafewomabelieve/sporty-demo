@@ -16,6 +16,7 @@
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   function price(o) { return o == null ? '—' : Number(o).toFixed(2); }
+  function signed(g) { return g == null ? '' : (g >= 0 ? '+' : '') + g; }
   function when(ts) {
     if (!ts) return 'Time unavailable';
     const d = new Date(ts * 1000);
@@ -84,7 +85,7 @@
       const short = n === ev.home ? 'Home' : n === ev.away ? 'Away' : 'Draw';
       const cls = g != null && g >= 8 ? 'gold' : '';
       return '<span class="mono small ' + cls + '" style="margin-right:10px">' + esc(short) + ' ' + price(ev.current[n]) +
-        (g != null ? ' <span class="muted">(fair ' + price(ev.fair[n]) + ' · +' + g + '%)</span>' : '') + '</span>';
+        (g != null ? ' <span class="muted">(fair ' + price(ev.fair[n]) + ' · ' + signed(g) + '%)</span>' : '') + '</span>';
     }).join('');
   }
 
@@ -150,7 +151,7 @@
       'Dashed thin line = moving average. The moment market price dey sit ABOVE fair price, na value signal.</div>' +
       '<div class="odds-box" style="margin-top:12px"><div class="odds-head"><span class="label gold">Market vs fair</span></div>' +
       '<div class="odds-grid" style="display:block">' + valueChips(ev) + '</div></div>' +
-      (bg ? '<div class="footnote">Best gap right now: <span class="gold">' + esc(bg.name === ev.home ? 'Home' : bg.name === ev.away ? 'Away' : 'Draw') + ' +' + bg.g + '%</span> above fair price.</div>' : '') +
+      (bg ? '<div class="footnote">Best gap right now: <span class="gold">' + esc(bg.name === ev.home ? 'Home' : bg.name === ev.away ? 'Away' : 'Draw') + ' ' + signed(bg.g) + '%</span> above fair price.</div>' : '') +
       '</article>';
   }
 
@@ -162,7 +163,7 @@
       '<div style="display:flex;align-items:center;gap:12px;margin-top:8px">' + sparkline(ev) +
       '<div style="flex:1;min-width:0"><div class="small"><b>' + esc(ev.home) + '</b> vs <b>' + esc(ev.away) + '</b></div>' +
       '<div style="margin-top:6px">' + valueChips(ev) + '</div></div>' +
-      (bg ? '<div class="mono gold" style="flex:none;text-align:center">+' + bg.g + '%<br><span class="muted small">gap</span></div>' : '') +
+      (bg ? '<div class="mono gold" style="flex:none;text-align:center">' + signed(bg.g) + '%<br><span class="muted small">gap</span></div>' : '') +
       '</div></article>';
   }
 
