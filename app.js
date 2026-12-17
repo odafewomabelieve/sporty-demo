@@ -363,6 +363,8 @@ else if(action==='results-date'){state.tab='results';state.resultsFilter=value;r
  render();
 });
 document.addEventListener('change',e=>{if(e.target.id==='stake')render()});
+window.addToSlip=function(entry){if(!entry||!entry.eventId||!entry.name)return null;const ex=state.slip.find(s=>String(s.eventId)===String(entry.eventId));state.slip=state.slip.filter(s=>String(s.eventId)!==String(entry.eventId));if(ex&&ex.name===entry.name){render();return 'removed';}state.slip.push(entry);render();return 'added';};
+window.slipHas=function(eventId,name){return state.slip.some(s=>String(s.eventId)===String(eventId)&&s.name===name);};
 document.addEventListener('input',e=>{if(e.target.id==='stake'){state.stake=Math.max(0,Number(e.target.value)||0);document.querySelector('#return').textContent='₦'+Math.round(state.stake*state.slip.reduce((t,x)=>t*x.price,1)).toLocaleString()}});
 let refreshing=false, lastChecked=0, expiryTimer=null, linkedMatchHandled=false;
 function schedulePickExpiry(){

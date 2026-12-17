@@ -475,7 +475,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2 \u00b7 b39</span>' +
+      '<span class="dk-ver">v2 \u00b7 b40</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
@@ -560,6 +560,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<button class="dk-iconbtn' + (star ? ' starred' : '') + '" data-desk-action="star" title="Watchlist">' + (star ? '★' : '☆') + '</button>' +
       '<button class="dk-iconbtn' + (alertOn ? ' on' : (alertList().some(function(al){return String(al.evId) === String(ev.id);}) ? ' starred' : '')) + '" data-desk-action="alert" title="Price alerts">🔔</button>' +
       '<button class="dk-iconbtn' + (trackOn ? ' on' : (trackList().some(function(tk){return String(tk.evId) === String(ev.id);}) ? ' starred' : '')) + '" data-desk-action="track" title="Slip tracker">🎯</button>' +
+      ((ev.kickoffTs || 0) * 1000 <= Date.now() ? '' : '<button class="dk-iconbtn' + (window.slipHas && window.slipHas(ev.id, active) ? ' on' : '') + '" data-desk-action="slipadd" title="Add this pick to the slip">' + (window.slipHas && window.slipHas(ev.id, active) ? '✓ Slip' : '+ Slip') + '</button>') +
       '<button class="dk-iconbtn' + (drawerOn ? ' on' : '') + '" data-desk-action="drawer" title="Team fundamentals">◧ Fundamentals</button>' +
       '<button class="dk-iconbtn" data-desk-action="theme" title="Light / dark theme">' + (theme === 'dark' ? '☀' : '☾') + '</button>' +
       '<button class="dk-iconbtn" data-desk-action="share" title="Share chart image">⇪ Share</button>' +
@@ -1210,6 +1211,10 @@ body.dk-full a[href="smartslip.html"]{display:none}
     const e = ema(closes, span);
     return e[e.length - 1];
   }
+  function shortBk(n) {
+    n = String(n || '');
+    return n.length > 10 ? n.slice(0, 9) + '…' : n;
+  }
   function setLegend(bar) {
     const el = document.querySelector('[data-dk="legend"]');
     if (!el || !geom) return;
@@ -1228,11 +1233,11 @@ body.dk-full a[href="smartslip.html"]{display:none}
       ' L <span class="down">' + last.l.toFixed(2) + '</span>' +
       ' C <b class="' + (up ? 'up' : 'down') + '">' + last.c.toFixed(2) + '</b></span>' +
       (dPct != null ? '<span class="' + (up ? 'up' : 'down') + '">' + (up ? '▲ +' : '▼ ') + dPct + '%</span>' : '') +
-      (fairV && !replay.on ? '<span class="fairv">FAIR ' + fairV.toFixed(2) + '</span>' : '') +
+      (fairV && !replay.on ? '<span class="fairv">FAIR ' + fairV.toFixed(2) + (ev.fairSrc && ev.fairSrc[name] === 'market' ? ' mkt' : '') + '</span>' : '') +
       (emaOn && bars.length > 3 ? '<span style="color:' + T('emaFast') + ';font-weight:800;font-size:10px">EMA3 ' + emaAt(3, idx).toFixed(2) + '</span>' +
       '<span style="color:' + T('emaSlow') + ';font-weight:800;font-size:10px">EMA8 ' + emaAt(8, idx).toFixed(2) + '</span>' : '') +
       (!replay.on && geom.valmap && geom.valmap[String(last.t)] != null ? '<span style="color:#ffb020;font-weight:800;font-size:10px">VALUE +' + (geom.valmap[String(last.t)] * 100).toFixed(1) + '% over fair</span>' : '') +
-    (bandOn && geom.band && geom.band.length ? '<span style="color:' + T('bandEdge') + ';font-weight:800;font-size:10px" title="best and worst bookmaker price">BAND ' + geom.band[geom.band.length - 1].hi.toFixed(2) + ' / ' + geom.band[geom.band.length - 1].lo.toFixed(2) + '</span>' : '') +
+    (bandOn && geom.band && geom.band.length ? (function () { const arr = geom.band; let bp = arr[arr.length - 1]; if (bar) { for (let i = 0; i < arr.length; i++) { if (arr[i].t <= bar.t) bp = arr[i]; else break; } } return '<span style="color:' + T('bandEdge') + ';font-weight:800;font-size:10px" title="best and worst bookmaker price - the book selling each extreme">BAND ' + bp.hi.toFixed(2) + (bp.hiBk ? ' ' + esc(shortBk(bp.hiBk)) : '') + ' / ' + bp.lo.toFixed(2) + (bp.loBk ? ' ' + esc(shortBk(bp.loBk)) : '') + '</span>'; })() : '') +
     (bar ? '<span class="muted" style="font-size:9.5px">' + esc(shortKick(bar.t)) + '</span>' : '');
   }
   function setVbar() {
@@ -1824,6 +1829,17 @@ body.dk-full a[href="smartslip.html"]{display:none}
       alertSave(list);
       try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(function(){}); } catch (e2) {}
       toast('🔔 Alert armed: ' + sym3(ev.home) + '/' + sym3(ev.away) + ' ' + (alertDir === 'hi' ? '≥ ' : '≤ ') + price(val));
+    }
+    else if (a === 'slipadd') {
+      const ev = current();
+      const ons = Object.keys((ev && ev.current) || {});
+      const act = selOut && ons.indexOf(selOut) >= 0 ? selOut : (ev ? (bestGap(ev) || { name: ons[0] }).name : null);
+      if (!ev || !act || !window.addToSlip || (ev.kickoffTs || 0) * 1000 <= Date.now()) return;
+      const bpt = (geom && geom.name === act && geom.band && geom.band.length) ? geom.band[geom.band.length - 1] : null;
+      const px = bpt ? bpt.hi : ev.current[act];
+      const res = window.addToSlip({ eventId: String(ev.id), name: act, price: px, book: (bpt && bpt.hiBk) || (ev.books && ev.books[act]) || '', updated: bpt ? bpt.t : (ev.lastSeen || 0), match: ev.home + ' vs ' + ev.away });
+      toast(res === 'added' ? '🧾 Slip: ' + outLabel(ev, act) + ' @ ' + px.toFixed(2) + ' (best price' + ((bpt && bpt.hiBk) ? ' at ' + bpt.hiBk + ')' : ')') : 'Removed from slip');
+      window.scrollTo(0, 0);
     }
     else if (a === 'selout') { selOut = t.getAttribute('data-out'); }
     else if (a === 'tool') { const nt = t.getAttribute('data-tool') || 'ray'; tool = (tool === nt) ? 'cross' : nt; pending = null; }
