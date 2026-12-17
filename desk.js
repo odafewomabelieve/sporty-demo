@@ -677,7 +677,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       return;
     }
     const pred = md.prediction || {};
-    const fx = pred.factors || {};
+    const fx = pred.factors || md.factors || {};
     const H = fx.home || {}, A = fx.away || {}, H2 = fx.h2h || {};
     const inj = (n, d) => !n ? '' : '<span class="i"><span>' + n + (d ? ' — ' + esc(d) : '') + '</span></span>';
     const injNames = side => (side.names || []).map((n, i) =>
