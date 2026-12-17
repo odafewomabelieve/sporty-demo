@@ -72,6 +72,7 @@
   let tf = ui0.tf || '4H';                 // 1H | 4H | 1D | 3D | ALL
   let ctype = ui0.ctype || 'candle';       // line | candle | area
   let emaOn = ui0.emaOn !== false, fairOn = ui0.fairOn !== false, momOn = ui0.momOn !== false, valOn = ui0.valOn !== false, bandOn = ui0.bandOn !== false;
+  let probOn = ui0.probOn === true;              // PROB view: y-axis as implied probability
   let replay = { on: false, i: 0, playing: false, timer: null, speed: 1 };
   let trackOn = ui0.trackOn === true;
   let drawerOn = !!ui0.drawerOn;
@@ -120,7 +121,7 @@
   function rootOpen() { return '<div class="dk-root' + (theme === 'light' ? ' light' : '') + '">'; }
 
   function saveUi() {
-    lsSet(LS_UI, { view, sel, tf, ctype, emaOn, fairOn, momOn, valOn, bandOn, trackOn, drawerOn, sortMode, theme });
+    lsSet(LS_UI, { view, sel, tf, ctype, emaOn, fairOn, momOn, valOn, bandOn, probOn, trackOn, drawerOn, sortMode, theme });
   }
   function watchList() { const v = lsGet(LS_WATCH, []); return Array.isArray(v) ? v : []; }
   function watchHas(id) { return watchList().indexOf(String(id)) >= 0; }
@@ -252,6 +253,41 @@
     const a = pts[0].p, b = pts[pts.length - 1].p;
     if (!a) return null;
     return Math.round((b - a) / a * 1000) / 10;
+  }
+  /* view-space converters: PROB mode maps price -> implied probability (1/price) */
+  function p2v(p) { return probOn ? (p > 0 ? 1 / p : p) : p; }
+  function v2p(v) { return probOn ? (v > 0 ? 1 / v : v) : v; }
+  function fmtV(v) { return probOn ? (v * 100).toFixed(1) + '%' : v.toFixed(2); }
+  /* steam detector: strongest shortening (or drift) move across outcomes in the last ~90 min */
+  function steamInfo(ev) {
+    const now = Date.now() / 1000;
+    let best = null;
+    for (const name of Object.keys(ev.current || {})) {
+      const pts = (ev.series || {})[name] || [];
+      if (pts.length < 3) continue;
+      let ref = null;
+      for (const p of pts) { if (p.t <= now - 5400) ref = p; }
+      if (!ref) ref = pts[0];
+      if (!ref || !ref.p) continue;
+      const cur = pts[pts.length - 1];
+      const mv = (cur.p - ref.p) / ref.p * 100;
+      if (!best || Math.abs(mv) > Math.abs(best.mv)) best = { name: name, mv: Math.round(mv * 10) / 10 };
+    }
+    return best && Math.abs(best.mv) >= 8 ? best : null;
+  }
+  function steamBadgeHtml(ev) {
+    const s = steamInfo(ev);
+    if (!s) return '';
+    const up = s.mv > 0;
+    const col = up ? '#ff6b5e' : '#ffb020';
+    return '<span title="Sharp odds move in the last ~90 minutes' + (up ? ': money leaving this selection' : ': money coming in on this selection') + '" style="color:' + col + ';font-weight:800;font-size:10px;white-space:nowrap;background:rgba(255,176,32,.07);border:1px solid rgba(255,176,32,.3);border-radius:9px;padding:2px 8px">' +
+      '⚡ ' + (up ? 'DRIFT' : 'STEAM') + ' ' + sym3(s.name) + ' ' + (up ? '+' : '') + s.mv + '%</span>';
+  }
+  function steamRowHtml(ev) {
+    const s = steamInfo(ev);
+    if (!s) return '';
+    const up = s.mv > 0;
+    return '<span style="display:inline-block;margin-top:2px;color:' + (up ? '#ff6b5e' : '#ffb020') + ';font-weight:800;font-size:9.5px">' + (up ? '⚡ drift ' : '⚡ steam ') + sym3(s.name) + ' ' + (up ? '+' : '') + s.mv + '%</span>';
   }
 
   function loadMatch(id) {
@@ -554,7 +590,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     let bar = '<div class="dk-symbar">' +
       '<button class="dk-symbol" data-desk-action="picker"><span>' + esc(sym3(ev.home) + '/' + sym3(ev.away)) + '</span><span class="caret">▼</span></button>' +
       '<span class="dk-league" title="' + esc(ev.league || ev.sport) + '">' + esc(ev.league || ev.sport) + '</span>' +
-      '<span class="dk-kick"><span class="t">' + esc(when(ev.kickoffTs)) + '</span>' +
+      steamBadgeHtml(ev) + '<span class="dk-kick"><span class="t">' + esc(when(ev.kickoffTs)) + '</span>' +
       '<span class="c' + (cd && cd !== 'LIVE' && /^([0-9]+)h/.test(cd) ? ' soon' : '') + '">' + (cd ? esc(cd) + (cd === 'LIVE' ? '' : ' to kickoff') : 'off the desk') + '</span></span>' +
       '<span class="grow"></span>' +
       '<button class="dk-iconbtn' + (star ? ' starred' : '') + '" data-desk-action="star" title="Watchlist">' + (star ? '★' : '☆') + '</button>' +
@@ -572,7 +608,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<button class="' + (ctype === 'line' ? 'on' : '') + '" data-desk-action="ctype" data-ct="line">LINE</button>' +
       '<button class="' + (ctype === 'candle' ? 'on' : '') + '" data-desk-action="ctype" data-ct="candle">CANDLES</button>' +
       '<button class="' + (ctype === 'area' ? 'on' : '') + '" data-desk-action="ctype" data-ct="area">AREA</button></span>' +
-      chipBtn('ema', 'EMA', emaOn) + chipBtn('fair', 'FAIR', fairOn) + chipBtn('mom', 'MOMENTUM', momOn) + chipBtn('val', 'VALUE', valOn) + chipBtn('band', 'BAND', bandOn) +
+      chipBtn('ema', 'EMA', emaOn) + chipBtn('fair', 'FAIR', fairOn) + chipBtn('mom', 'MOMENTUM', momOn) + chipBtn('val', 'VALUE', valOn) + chipBtn('band', 'BAND', bandOn) + chipBtn('prob', 'PROB', probOn) +
       chipBtn('replay', replay.on ? '\u2b1b EXIT REPLAY' : '\u23f5 REPLAY', replay.on) +
       chipBtn('tool', tool === 'ray' ? '◉ RAY: TAP 2' : '╱ RAY', tool === 'ray', 'data-tool', 'ray') +
       chipBtn('tool', tool === 'zone' ? '▭ ZONE: TAP 2' : '▭ ZONE', tool === 'zone', 'data-tool', 'zone') +
@@ -642,7 +678,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
         '<span class="rk">' + (i + 1) + '</span>' +
         '<button class="dk-star' + (isWatch ? ' on' : '') + '" data-desk-action="star" data-event="' + esc(ev.id) + '">' + (isWatch ? '★' : '☆') + '</button>' +
         '<div style="min-width:0"><div class="sym">' + esc(sym3(ev.home) + '/' + sym3(ev.away)) + '</div>' +
-        '<div class="teams">' + esc(ev.home + ' vs ' + ev.away) + '</div></div>' +
+        '<div class="teams">' + esc(ev.home + ' vs ' + ev.away) + steamRowHtml(ev) + '</div></div>' +
         '<div style="min-width:0" class="lg">' + esc(ev.league || ev.sport) + '</div>' +
         '<span class="num">' + price(ev.current[name]) + '</span>' +
         '<span class="num fair">' + price(ev.fair && ev.fair[name]) + '</span>' +
@@ -692,7 +728,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       return '<div class="dk-srow" data-desk-action="open" data-event="' + esc(ev.id) + '" role="button" tabindex="0" style="grid-template-columns:24px minmax(150px,1.6fr) 74px 74px 84px 70px 96px 40px">' +
         '<button class="dk-star on" data-desk-action="unstar" data-event="' + esc(ev.id) + '">★</button>' +
         '<div style="min-width:0"><div class="sym">' + esc(sym3(ev.home) + '/' + sym3(ev.away)) + '</div>' +
-        '<div class="teams">' + esc(ev.home + ' vs ' + ev.away) + '</div></div>' +
+        '<div class="teams">' + esc(ev.home + ' vs ' + ev.away) + steamRowHtml(ev) + '</div></div>' +
         '<span class="num">' + price(ev.current[name]) + '</span>' +
         '<span class="num fair">' + price(ev.fair && ev.fair[name]) + '</span>' +
         '<span>' + gapPill(bg ? bg.g : null) + '</span>' +
@@ -808,7 +844,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
         ' data-desk-action="pick" data-event="' + esc(ev.id) + '">' +
         '<span class="rk" style="font-size:12px">' + (i + 1) + '</span>' +
         '<div style="min-width:0"><div class="sym">' + esc(sym3(ev.home) + '/' + sym3(ev.away)) + '</div>' +
-        '<div class="teams">' + esc(ev.home + ' vs ' + ev.away) + '</div></div>' +
+        '<div class="teams">' + esc(ev.home + ' vs ' + ev.away) + steamRowHtml(ev) + '</div></div>' +
         '<span class="lg" style="display:block">' + esc(ev.league || ev.sport) + '</span>' +
         '<span>' + gapPill(bg ? bg.g : null) + '</span>' +
         '<span class="num">' + price(ev.current[bg ? bg.name : Object.keys(ev.current || {})[0]]) + '</span></div>';
@@ -864,7 +900,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (!ev) return;
     const outs = Object.keys(ev.current || {});
     const name = selOut && outs.indexOf(selOut) >= 0 ? selOut : (bestGap(ev) || { name: outs[0] }).name;
-    const pts = (ev.series || {})[name] || [];
+    let pts = (ev.series || {})[name] || [];
+    if (probOn) pts = pts.map(function (pt) { return pt && pt.p ? { t: pt.t, p: 1 / pt.p } : pt; });
     if (!pts.length) { geom = null; return; }
     const { g, w, h } = fit(cv, wrap);
     const plotW = w - AXIS_W, plotH = h - AXIS_H;
@@ -890,8 +927,9 @@ body.dk-full a[href="smartslip.html"]{display:none}
     const vsrc = vis.length ? vis : bars;
     let lo = Infinity, hi = -Infinity;
     for (const b of vsrc) { lo = Math.min(lo, b.l); hi = Math.max(hi, b.h); }
-    if (fairOn && ev.fair && ev.fair[name]) { lo = Math.min(lo, ev.fair[name]); hi = Math.max(hi, ev.fair[name]); }
-    if (bandOn && ev.band && ev.band[name]) { for (const bp of ev.band[name]) { lo = Math.min(lo, bp.lo); hi = Math.max(hi, bp.hi); } }
+    const fv = ev.fair && ev.fair[name] ? p2v(ev.fair[name]) : null;
+    if (fairOn && fv) { lo = Math.min(lo, fv); hi = Math.max(hi, fv); }
+    if (bandOn && ev.band && ev.band[name]) { for (const bp of ev.band[name]) { lo = Math.min(lo, p2v(bp.hi)); hi = Math.max(hi, p2v(bp.lo)); } }
     let spanP = Math.max(hi - lo, 0.03);
     const dLo = lo, dHi = hi;
     lo -= spanP * 0.09; hi += spanP * 0.09;
@@ -913,7 +951,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       const y = Y(p);
       g.strokeStyle = T('grid'); g.lineWidth = 1;
       g.beginPath(); g.moveTo(PADL, y); g.lineTo(plotW, y); g.stroke();
-      g.fillStyle = T('axis'); g.fillText(p.toFixed(2), plotW + 6, y);
+      g.fillStyle = T('axis'); g.fillText(fmtV(p), plotW + 6, y);
     }
     const tStep = tf === '1H' ? 1800 : tf === '4H' ? 14400 : 86400;
     g.textAlign = 'center'; g.textBaseline = 'top';
@@ -950,7 +988,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     }
     /* fair price line */
     if (fairOn && !replay.on && ev.fair && ev.fair[name]) {
-      const fy = Y(ev.fair[name]);
+      const fy = Y(fv);
       g.save();
       g.setLineDash([5, 4]);
       g.strokeStyle = T('fair'); g.lineWidth = 1.2;
@@ -960,7 +998,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       rr(g, plotW, fy - 8, AXIS_W, 16, 4); g.fill();
       g.fillStyle = T('fairTagText'); g.textAlign = 'left'; g.textBaseline = 'middle';
       g.font = '800 9.5px ui-monospace,Consolas,monospace';
-      g.fillText('FAIR ' + ev.fair[name].toFixed(2), plotW + 4, fy);
+      g.fillText('FAIR ' + fmtV(fv), plotW + 4, fy);
     }
     /* bookmaker spread band: best-worst bookmaker price shaded around the line */
     geom.band = null;
@@ -971,12 +1009,33 @@ body.dk-full a[href="smartslip.html"]{display:none}
       });
       if (bp.length) {
         g.beginPath();
-        g.moveTo(X(bp[0].t), Y(bp[0].hi));
-        for (let i = 1; i < bp.length; i++) g.lineTo(X(bp[i].t), Y(bp[i].hi));
-        for (let i = bp.length - 1; i >= 0; i--) g.lineTo(X(bp[i].t), Y(bp[i].lo));
+        g.moveTo(X(bp[0].t), Y(p2v(bp[0].hi)));
+        for (let i = 1; i < bp.length; i++) g.lineTo(X(bp[i].t), Y(p2v(bp[i].hi)));
+        for (let i = bp.length - 1; i >= 0; i--) g.lineTo(X(bp[i].t), Y(p2v(bp[i].lo)));
         g.closePath();
         g.fillStyle = T('band'); g.fill();
         geom.band = bp;
+      }
+    }
+    /* beat the close: the closing line (last price on/just after kickoff) for live and finished matches */
+    geom.closeV = null;
+    if (!replay.on && ev.kickoffTs && ev.kickoffTs * 1000 <= Date.now()) {
+      const cutoff = ev.kickoffTs + 900;
+      let cl = null;
+      for (let i = 0; i < pts.length; i++) { if (pts[i].t <= cutoff) cl = pts[i]; else break; }
+      if (cl && cl.p) {
+        const cvy = Y(cl.p);
+        if (cvy >= 0 && cvy <= plotH) {
+          g.save(); g.setLineDash([7, 5]);
+          g.strokeStyle = '#7c8dff'; g.globalAlpha = 0.85; g.lineWidth = 1.2;
+          g.beginPath(); g.moveTo(PADL, cvy); g.lineTo(plotW, cvy); g.stroke();
+          g.restore(); g.globalAlpha = 1;
+          g.fillStyle = T('tagBg2'); rr(g, plotW, cvy - 8, AXIS_W, 16, 4); g.fill();
+          g.fillStyle = T('tagText'); g.textAlign = 'left'; g.textBaseline = 'middle';
+          g.font = '800 9px ui-monospace,Consolas,monospace';
+          g.fillText('CLOSE ' + fmtV(cl.p), plotW + 3, cvy);
+        }
+        geom.closeV = cl.p;
       }
     }
     /* candles or line */
@@ -1014,7 +1073,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
         g.globalAlpha = .5;
         g.beginPath(); g.moveTo(PADL, py); g.lineTo(plotW, py); g.stroke();
         g.restore();
-        const ptxt = lb.c.toFixed(2);
+        const ptxt = fmtV(lb.c);
         g.font = '800 10px ui-monospace,Consolas,monospace';
         rr(g, plotW + 1, py - 9, AXIS_W - 2, 18, 5);
         g.fillStyle = lUp ? T('up') : T('down'); g.fill();
@@ -1026,17 +1085,19 @@ body.dk-full a[href="smartslip.html"]{display:none}
     geom.valmap = {};
     if (valOn && !replay.on && ev.fair && ev.fair[name]) {
       const fair = ev.fair[name];
+      const fairV = p2v(fair);
+      const isAbove = function (c) { return probOn ? c < fairV / 1.03 : c > fair * 1.03; };
       const peaks = [], opens = [], closes = [];
       let run = null;
       const flushRun = function () { if (run) peaks.push({ b: run.peak, gap: run.peakGap }); run = null; };
       for (let i = 0; i < vsrc.length; i++) {
         const b = vsrc[i];
-        const above = b.c > fair * 1.03;
+        const above = isAbove(b.c);
         if (above) {
-          const gp = (b.c - fair) / fair;
+          const gp = (v2p(b.c) - fair) / fair;
           if (!run) {
             run = { peak: b, peakGap: gp };
-            if (i === 0 || vsrc[i - 1].c <= fair * 1.03) opens.push(b);
+            if (i === 0 || !isAbove(vsrc[i - 1].c)) opens.push(b);
           }
           if (gp > run.peakGap) { run.peak = b; run.peakGap = gp; }
         } else if (run) {
@@ -1071,7 +1132,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     for (const d of drs) {
       if (!d) continue;
       if (d.h != null) {
-        const yh = Y(d.h);
+        const yh = Y(p2v(d.h));
         g.strokeStyle = T('hline'); g.lineWidth = 1.3;
         g.setLineDash([6, 4]);
         g.beginPath(); g.moveTo(PADL, yh); g.lineTo(plotW, yh); g.stroke();
@@ -1080,13 +1141,13 @@ body.dk-full a[href="smartslip.html"]{display:none}
         g.fillRect(plotW, clamp(yh - 8, 0, plotH - 16), AXIS_W, 16);
         g.fillStyle = '#04070a'; g.textAlign = 'left'; g.textBaseline = 'middle';
         g.font = '800 10px ui-monospace,Consolas,monospace';
-        g.fillText(d.h.toFixed(2), plotW + 5, clamp(yh, 8, plotH - 8));
+        g.fillText(fmtV(p2v(d.h)), plotW + 5, clamp(yh, 8, plotH - 8));
         continue;
       }
       if (!d.a || !d.b) continue;
       if (d.z) {
         const xa = Math.min(X(d.a.t), X(d.b.t)), xb = Math.max(X(d.a.t), X(d.b.t));
-        const ya = Y(d.a.p), yb = Y(d.b.p);
+        const ya = Y(p2v(d.a.p)), yb = Y(p2v(d.b.p));
         const col = d.b.p >= d.a.p ? T('zoneUp') : T('zoneDn');
         g.fillStyle = col; g.globalAlpha = 0.16;
         g.fillRect(xa, Math.min(ya, yb), Math.max(xb - xa, 3), Math.abs(yb - ya));
@@ -1095,14 +1156,14 @@ body.dk-full a[href="smartslip.html"]{display:none}
         g.strokeRect(xa, Math.min(ya, yb), Math.max(xb - xa, 3), Math.abs(yb - ya));
         g.fillStyle = col; g.font = '800 9px ui-monospace,Consolas,monospace';
         g.textAlign = 'left'; g.textBaseline = 'top';
-        g.fillText('ZONE ' + Math.min(d.a.p, d.b.p).toFixed(2) + '\u2013' + Math.max(d.a.p, d.b.p).toFixed(2), xa + 4, Math.min(ya, yb) + 3);
+        g.fillText('ZONE ' + fmtV(p2v(Math.min(d.a.p, d.b.p))) + '\u2013' + fmtV(p2v(Math.max(d.a.p, d.b.p))), xa + 4, Math.min(ya, yb) + 3);
       } else {
-        g.beginPath(); g.moveTo(X(d.a.t), Y(d.a.p)); g.lineTo(X(d.b.t), Y(d.b.p));
+        g.beginPath(); g.moveTo(X(d.a.t), Y(p2v(d.a.p))); g.lineTo(X(d.b.t), Y(p2v(d.b.p)));
         g.strokeStyle = T('ray'); g.lineWidth = 1.4; g.stroke();
       }
     }
     if (pending) {
-      g.beginPath(); g.arc(X(pending.t), Y(pending.p), 4, 0, Math.PI * 2);
+      g.beginPath(); g.arc(X(pending.t), Y(p2v(pending.p)), 4, 0, Math.PI * 2);
       g.strokeStyle = T('gold'); g.lineWidth = 1.5; g.stroke();
     }
     /* last price tag */
@@ -1112,7 +1173,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     g.fillRect(plotW, ly - 8, AXIS_W, 16);
     g.fillStyle = T('lastText'); g.textAlign = 'left'; g.textBaseline = 'middle';
     g.font = '800 10px ui-monospace,Consolas,monospace';
-    g.fillText(last.c.toFixed(2), plotW + 5, ly);
+    g.fillText(fmtV(last.c), plotW + 5, ly);
     drawMom();
     drawOverlay();
     setLegend(null);
@@ -1197,11 +1258,11 @@ body.dk-full a[href="smartslip.html"]{display:none}
     g.strokeStyle = T('cross'); g.setLineDash([3, 3]);
     g.beginPath(); g.moveTo(PADL, cy); g.lineTo(plotW, cy); g.stroke();
     g.setLineDash([]);
-    const pv = geom.lo + (plotH - cy) / plotH * (geom.hi - geom.lo);
+    const pvx = geom.lo + (plotH - cy) / plotH * (geom.hi - geom.lo);
     g.fillStyle = T('tagBg2'); rr(g, plotW, cy - 8, AXIS_W, 16, 4); g.fill();
     g.fillStyle = T('tagText'); g.font = '800 10px ui-monospace,Consolas,monospace';
     g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText(pv.toFixed(2), plotW + 5, cy);
+    g.fillText(fmtV(pvx), plotW + 5, cy);
     setLegend(best);
   }
   function emaAt(span, upto) {
@@ -1228,16 +1289,17 @@ body.dk-full a[href="smartslip.html"]{display:none}
     const fairV = ev.fair && ev.fair[name];
     el.innerHTML =
       '<b>' + esc(outLabel(ev, name)) + '</b>' +
-      '<span>O <span class="' + (last.o <= last.c ? 'up' : 'down') + '">' + last.o.toFixed(2) + '</span>' +
-      ' H <span class="up">' + last.h.toFixed(2) + '</span>' +
-      ' L <span class="down">' + last.l.toFixed(2) + '</span>' +
-      ' C <b class="' + (up ? 'up' : 'down') + '">' + last.c.toFixed(2) + '</b></span>' +
+      '<span>O <span class="' + (last.o <= last.c ? 'up' : 'down') + '">' + fmtV(last.o) + '</span>' +
+      ' H <span class="up">' + fmtV(last.h) + '</span>' +
+      ' L <span class="down">' + fmtV(last.l) + '</span>' +
+      ' C <b class="' + (up ? 'up' : 'down') + '">' + fmtV(last.c) + '</b></span>' +
       (dPct != null ? '<span class="' + (up ? 'up' : 'down') + '">' + (up ? '▲ +' : '▼ ') + dPct + '%</span>' : '') +
-      (fairV && !replay.on ? '<span class="fairv">FAIR ' + fairV.toFixed(2) + (ev.fairSrc && ev.fairSrc[name] === 'market' ? ' mkt' : '') + '</span>' : '') +
-      (emaOn && bars.length > 3 ? '<span style="color:' + T('emaFast') + ';font-weight:800;font-size:10px">EMA3 ' + emaAt(3, idx).toFixed(2) + '</span>' +
-      '<span style="color:' + T('emaSlow') + ';font-weight:800;font-size:10px">EMA8 ' + emaAt(8, idx).toFixed(2) + '</span>' : '') +
+      (fairV && !replay.on ? '<span class="fairv">FAIR ' + fmtV(p2v(fairV)) + (ev.fairSrc && ev.fairSrc[name] === 'market' ? ' mkt' : '') + '</span>' : '') +
+      (emaOn && bars.length > 3 ? '<span style="color:' + T('emaFast') + ';font-weight:800;font-size:10px">EMA3 ' + fmtV(emaAt(3, idx)) + '</span>' +
+      '<span style="color:' + T('emaSlow') + ';font-weight:800;font-size:10px">EMA8 ' + fmtV(emaAt(8, idx)) + '</span>' : '') +
       (!replay.on && geom.valmap && geom.valmap[String(last.t)] != null ? '<span style="color:#ffb020;font-weight:800;font-size:10px">VALUE +' + (geom.valmap[String(last.t)] * 100).toFixed(1) + '% over fair</span>' : '') +
-    (bandOn && geom.band && geom.band.length ? (function () { const arr = geom.band; let bp = arr[arr.length - 1]; if (bar) { for (let i = 0; i < arr.length; i++) { if (arr[i].t <= bar.t) bp = arr[i]; else break; } } return '<span style="color:' + T('bandEdge') + ';font-weight:800;font-size:10px" title="best and worst bookmaker price - the book selling each extreme">BAND ' + bp.hi.toFixed(2) + (bp.hiBk ? ' ' + esc(shortBk(bp.hiBk)) : '') + ' / ' + bp.lo.toFixed(2) + (bp.loBk ? ' ' + esc(shortBk(bp.loBk)) : '') + '</span>'; })() : '') +
+    (bandOn && geom.band && geom.band.length ? (function () { const arr = geom.band; let bp = arr[arr.length - 1]; if (bar) { for (let i = 0; i < arr.length; i++) { if (arr[i].t <= bar.t) bp = arr[i]; else break; } } return '<span style="color:' + T('bandEdge') + ';font-weight:800;font-size:10px" title="best and worst bookmaker price - the book selling each extreme">BAND ' + fmtV(p2v(bp.hi)) + (bp.hiBk ? ' ' + esc(shortBk(bp.hiBk)) : '') + ' / ' + fmtV(p2v(bp.lo)) + (bp.loBk ? ' ' + esc(shortBk(bp.loBk)) : '') + '</span>'; })() : '') +
+    (!replay.on && geom.closeV != null ? (function () { const dp = Math.round((last.c - geom.closeV) / geom.closeV * 1000) / 10; return '<span style="color:#7c8dff;font-weight:800;font-size:10px" title="where the market closed at kickoff vs now">CLOSE ' + fmtV(geom.closeV) + ' \u00b7 now ' + (dp >= 0 ? '+' : '') + dp + '% vs close</span>'; })() : '') +
     (bar ? '<span class="muted" style="font-size:9.5px">' + esc(shortKick(bar.t)) + '</span>' : '');
   }
   function setVbar() {
@@ -1256,7 +1318,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       : gap <= -8 ? 'market ' + Math.abs(gap).toFixed(1) + '% under our fair price on ' + outLabel(ev, name) + ' — the model likes the other side'
       : 'price sits on the model — no edge, stay flat';
     el.innerHTML =
-      '<span><span class="lab">Last</span> <span class="big">' + z.c.toFixed(2) + '</span>' +
+      '<span><span class="lab">Last</span> <span class="big">' + fmtV(z.c) + '</span>' +
       (mv != null ? ' <span class="chg ' + (up ? 'up' : 'down') + '">' + (up ? '▲ +' : '▼ ') + mv + '%</span>' : '') + '</span>' +
       '<span><span class="lab">Range</span> <span style="color:#e8eef3;font-weight:800">' + lo.toFixed(2) + ' – ' + hi.toFixed(2) + '</span></span>' +
       gapPill(gap) +
@@ -1266,7 +1328,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (!geom) return null;
     const { plotW, plotH, t0, t1, lo, hi } = geom;
     const x = clamp(pt.x, PADL, plotW), y = clamp(pt.y, 0, plotH);
-    return { t: t0 + (x - PADL) / (plotW - PADL) * (t1 - t0), p: lo + (plotH - y) / plotH * (hi - lo) };
+    return { t: t0 + (x - PADL) / (plotW - PADL) * (t1 - t0), p: v2p(lo + (plotH - y) / plotH * (hi - lo)) };
   }
   function drawSparks() {
     document.querySelectorAll('canvas[data-spark]').forEach(cv => {
@@ -1779,6 +1841,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     else if (a === 'mom') { momOn = !momOn; }
     else if (a === 'val') { valOn = !valOn; }
     else if (a === 'band') { bandOn = !bandOn; }
+    else if (a === 'prob') { probOn = !probOn; vport = null; vscale = 1; voff = 0; }
     else if (a === 'replay') {
       if (replay.on) { replayStop(); replay.on = false; }
       else { replay.on = true; replay.i = 0; replayStop(); replay.playing = true; replaySchedule(); }
