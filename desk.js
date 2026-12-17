@@ -843,7 +843,9 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (fairOn && ev.fair && ev.fair[name]) { lo = Math.min(lo, ev.fair[name]); hi = Math.max(hi, ev.fair[name]); }
     let spanP = Math.max(hi - lo, 0.03);
     lo -= spanP * 0.09; hi += spanP * 0.09;
-    const cP = (lo + hi) / 2, halfP = (hi - lo) / 2 * vscale;
+    let vEff = vscale;
+    if (vport && vport.b - vport.a > 1) vEff = vscale * (vport.b - vport.a);
+    const cP = (lo + hi) / 2, halfP = (hi - lo) / 2 * vEff;
     lo = cP - halfP + voff; hi = cP + halfP + voff;
     spanP = hi - lo;
     const X = t => PADL + (t - t0) / (t1 - t0) * (plotW - PADL);
