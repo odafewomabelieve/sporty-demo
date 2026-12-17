@@ -459,7 +459,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2 \u00b7 b35</span>' +
+      '<span class="dk-ver">v2 \u00b7 b36</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
@@ -566,7 +566,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
         '<span class="dk-seg"><button class="' + (replay.playing ? 'on' : '') + '" data-desk-action="rplay">' + (replay.playing ? '\u23f8 PAUSE' : '\u25b6 PLAY') + '</button>' +
         '<button data-desk-action="rstep" data-dir="-1">\u23ee</button>' +
         '<button data-desk-action="rstep" data-dir="1">\u23ed</button></span>' +
-        '<span class="dk-seg">' + [1, 2, 4].map(function (s) {
+        '<span class="dk-seg">' + [0.25, 0.5, 1, 2, 4].map(function (s) {
           return '<button class="' + (replay.speed === s ? 'on' : '') + '" data-desk-action="rspeed" data-sp="' + s + '">' + s + '\u00d7</button>';
         }).join('') + '</span>' +
         '<input type="range" data-desk-action="rslide" min="0" max="' + rmax + '" value="' + Math.min(replay.i, rmax) + '" style="flex:1;min-width:70px;accent-color:#00e571">' +
@@ -1655,7 +1655,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
   }
   function replaySchedule() {
     if (replay.timer) clearTimeout(replay.timer);
-    const iv = replay.speed >= 4 ? 140 : replay.speed >= 2 ? 325 : 650;
+    const iv = replay.speed <= 0.25 ? 2600 : replay.speed <= 0.5 ? 1300 : replay.speed >= 4 ? 140 : replay.speed >= 2 ? 325 : 650;
     replay.timer = setTimeout(replayTick, iv);
   }
   function replayTick() {
@@ -1718,7 +1718,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       replay.i = Math.max(0, Math.min(replayMax(), replay.i + dir));
     }
     else if (a === 'rspeed') {
-      replay.speed = parseInt(t.getAttribute('data-sp'), 10) || 1;
+      replay.speed = parseFloat(t.getAttribute('data-sp')) || 1;
       if (replay.playing) { replayStop(); replay.playing = true; replaySchedule(); }
     }
     else if (a === 'track') { trackOn = !trackOn; }
