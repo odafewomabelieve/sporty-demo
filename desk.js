@@ -71,6 +71,7 @@
   let ctype = ui0.ctype || 'candle';       // line | candle | area
   let emaOn = ui0.emaOn !== false, fairOn = ui0.fairOn !== false, momOn = ui0.momOn !== false, valOn = ui0.valOn !== false;
   let replay = { on: false, i: 0, playing: false, timer: null, speed: 1 };
+  let trackOn = ui0.trackOn === true;
   let drawerOn = !!ui0.drawerOn;
   let sortMode = ui0.sortMode || 'gap';    // gap | move | time
   let pickerOn = false, pickerQ = '', pickerWatchOnly = false;
@@ -117,7 +118,7 @@
   function rootOpen() { return '<div class="dk-root' + (theme === 'light' ? ' light' : '') + '">'; }
 
   function saveUi() {
-    lsSet(LS_UI, { view, sel, tf, ctype, emaOn, fairOn, momOn, valOn, drawerOn, sortMode, theme });
+    lsSet(LS_UI, { view, sel, tf, ctype, emaOn, fairOn, momOn, valOn, trackOn, drawerOn, sortMode, theme });
   }
   function watchList() { const v = lsGet(LS_WATCH, []); return Array.isArray(v) ? v : []; }
   function watchHas(id) { return watchList().indexOf(String(id)) >= 0; }
@@ -214,6 +215,7 @@
         feed = j; lastLoadedAt = Date.now();
         if (sel && !(feed.events || []).some(e => String(e.id) === String(sel))) sel = null;
         checkAlerts();
+        refreshResults();
         if (isActive()) { render(); scheduleSparks(); }
       })
       .catch(e => { feed = { error: (e && e.message) || 'Desk feed unavailable' }; if (isActive()) render(); })
@@ -457,7 +459,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2 \u00b7 b34</span>' +
+      '<span class="dk-ver">v2 \u00b7 b35</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
@@ -531,6 +533,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<span class="grow"></span>' +
       '<button class="dk-iconbtn' + (star ? ' starred' : '') + '" data-desk-action="star" title="Watchlist">' + (star ? '★' : '☆') + '</button>' +
       '<button class="dk-iconbtn' + (alertOn ? ' on' : (alertList().some(function(al){return String(al.evId) === String(ev.id);}) ? ' starred' : '')) + '" data-desk-action="alert" title="Price alerts">🔔</button>' +
+      '<button class="dk-iconbtn' + (trackOn ? ' on' : (trackList().some(function(tk){return String(tk.evId) === String(ev.id);}) ? ' starred' : '')) + '" data-desk-action="track" title="Slip tracker">🎯</button>' +
       '<button class="dk-iconbtn' + (drawerOn ? ' on' : '') + '" data-desk-action="drawer" title="Team fundamentals">◧ Fundamentals</button>' +
       '<button class="dk-iconbtn" data-desk-action="theme" title="Light / dark theme">' + (theme === 'dark' ? '☀' : '☾') + '</button>' +
       '<button class="dk-iconbtn" data-desk-action="share" title="Share chart image">⇪ Share</button>' +
@@ -585,7 +588,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<button class="dk-iconbtn" data-desk-action="drawer" style="padding:4px 9px">✕</button></div>' +
       '<div class="dk-dbody" data-dk="dbody"></div></aside>' : '';
     return rootOpen() + '<div class="dk-term">' + bar + tools +
-      '<div class="dk-main">' + chartcol + (alertOn ? alertPanelHtml(ev) : '') + drawer + '</div></div></div>';
+      '<div class="dk-main">' + chartcol + (alertOn ? alertPanelHtml(ev) : '') + (trackOn ? trackPanelHtml(ev) : '') + drawer + '</div></div></div>';
   }
 
   /* ---------------- screener ---------------- */
@@ -1529,6 +1532,114 @@ body.dk-full a[href="smartslip.html"]{display:none}
     t._h = setTimeout(() => { t.style.opacity = '0'; }, 2600);
   }
 
+  /* ---------------- slip tracker ---------------- */
+  let resultsCache = null, resultsAt = 0;
+  function trackList() { try { return JSON.parse(localStorage.getItem('dk_tracks') || '[]'); } catch (e) { return []; } }
+  function trackSave(arr) { try { localStorage.setItem('dk_tracks', JSON.stringify(arr)); } catch (e) {} }
+  function normTeam(s) { return String(s || '').toLowerCase().replace(/[^a-z]/g, ''); }
+  function findResult(ev) {
+    if (!resultsCache || !resultsCache.matches) return null;
+    const h = normTeam(ev.home), a = normTeam(ev.away);
+    if (!h || !a) return null;
+    return resultsCache.matches.find(function (m) {
+      const mh = normTeam(m.home), ma = normTeam(m.away);
+      const hok = mh.length > 3 ? (mh.indexOf(h) >= 0 || h.indexOf(mh) >= 0) : mh === h;
+      const aok = ma.length > 3 ? (ma.indexOf(a) >= 0 || a.indexOf(ma) >= 0) : ma === a;
+      return hok && aok && Math.abs((m.kickoff || 0) - (ev.kickoffTs || 0)) < 36 * 3600;
+    }) || null;
+  }
+  function closingOdds(ev, out) {
+    const pts = (ev.series || {})[out] || [];
+    if (!pts.length) return null;
+    const ko = ev.kickoffTs || 0;
+    const pre = pts.filter(function (p) { return p.t <= ko; });
+    const use = pre.length ? pre : pts;
+    return use[use.length - 1].p;
+  }
+  function gradePick(tk, ev) {
+    if (tk.status !== 'open' || !ev) return tk;
+    const nowS = Date.now() / 1000;
+    const ko = ev.kickoffTs || 0;
+    if (ko && nowS > ko && tk.close == null) {
+      const c = closingOdds(ev, tk.out);
+      if (c != null) { tk.close = Number(c); tk.clv = Math.round((tk.odds - c) / c * 1000) / 10; }
+    }
+    const ft = (function () { const m = findResult(ev); return m && m.score && m.score.fullTime && m.score.fullTime.home != null ? m.score.fullTime : null; })();
+    if (ft) {
+      const hg = ft.home, ag = ft.away, n = String(tk.out).trim().toLowerCase();
+      let win = null;
+      if (n === 'home') win = hg > ag;
+      else if (n === 'draw') win = hg === ag;
+      else if (n === 'away') win = ag > hg;
+      else if (n === 'home or draw') win = hg >= ag;
+      else if (n === 'home or away') win = hg !== ag;
+      else if (n === 'draw or away') win = hg <= ag;
+      else if (n === 'yes') win = hg > 0 && ag > 0;
+      else if (n === 'no') win = !(hg > 0 && ag > 0);
+      else {
+        const om = n.match(/^(over|under)\s+(\d+(?:\.\d+)?)$/);
+        if (om) { const line = parseFloat(om[2]); const tot = hg + ag; win = om[1] === 'over' ? tot > line : tot < line; }
+      }
+      if (win !== null) tk.status = win ? 'won' : 'lost';
+    }
+    return tk;
+  }
+  function refreshResults() {
+    if (resultsCache && Date.now() - resultsAt < 10 * 60 * 1000) return;
+    fetch(apiBase() + '/api/results').then(r => r.json()).then(function (d) {
+      resultsCache = d; resultsAt = Date.now();
+      let changed = false;
+      const list = trackList().map(function (tk) {
+        const ev = events().find(e => String(e.id) === String(tk.evId));
+        const before = tk.status + '|' + tk.close;
+        gradePick(tk, ev);
+        if ((tk.status + '|' + tk.close) !== before) changed = true;
+        return tk;
+      });
+      if (changed) { trackSave(list); if (isActive()) render(); }
+    }).catch(function () {});
+  }
+  function trackPanelHtml(ev) {
+    const outNames = Object.keys(ev.current || {});
+    const active = selOut && outNames.indexOf(selOut) >= 0 ? selOut : (bestGap(ev) || { name: outNames[0] }).name;
+    const list = trackList();
+    let changed = false;
+    const rows = list.filter(function (tk) { return String(tk.evId) === String(ev.id); }).map(function (tk) {
+      const before = tk.status + '|' + tk.close;
+      gradePick(tk, ev);
+      if ((tk.status + '|' + tk.close) !== before) changed = true;
+      const flag = tk.status === 'won' ? '<span class="dk-aflag on">WON</span>'
+        : tk.status === 'lost' ? '<span class="dk-aflag" style="color:#ff6b6b;border-color:rgba(255,107,107,.5)">LOST</span>'
+        : '<span class="dk-aflag">open</span>';
+      const clv = tk.close != null ? '<div class="small muted">close ' + price(tk.close) +
+        (tk.clv != null ? ' · <b style="color:' + (tk.clv >= 0 ? 'var(--g)' : '#ff6b6b') + '">' + (tk.clv >= 0 ? '+' : '') + tk.clv + '% vs close</b>' : '') + '</div>' : '';
+      return '<div class="dk-arow">' +
+        '<div style="min-width:0"><div class="sym">' + esc(outLabel(ev, tk.out)) + ' @ <b>' + price(tk.odds) + '</b></div>' +
+        '<div class="small muted">' + esc(shortKick(tk.created)) + '</div>' + clv + '</div>' +
+        flag +
+        '<button class="dk-star" data-desk-action="trackdel" data-track="' + esc(tk.id) + '" title="Remove pick">\u2715</button></div>';
+    }).join('');
+    if (changed) trackSave(list);
+    const nWon = rows ? list.filter(function (tk) { return String(tk.evId) === String(ev.id) && tk.status === 'won'; }).length : 0;
+    const nLost = list.filter(function (tk) { return String(tk.evId) === String(ev.id) && tk.status === 'lost'; }).length;
+    const nOpen = list.filter(function (tk) { return String(tk.evId) === String(ev.id) && tk.status === 'open'; }).length;
+    const sel = outNames.map(function (n) {
+      return '<option value="' + esc(n) + '"' + (n === active ? ' selected' : '') + '>' + esc(outLabel(ev, n)) + ' ' + price(ev.current[n]) + '</option>';
+    }).join('');
+    return '<aside class="dk-drawer dk-apanel">' +
+      '<div class="dk-drawer-head"><b>\ud83c\udfaf Slip tracker</b>' +
+      '<button class="dk-iconbtn" data-desk-action="track" style="padding:4px 9px">\u2715</button></div>' +
+      '<div class="dk-dbody">' +
+      '<div class="small muted" style="margin:0 0 10px">Log your pick sharp — the desk go grade am against the closing odds (did you beat the market?) and the final score.</div>' +
+      '<div><b style="font-size:12px">' + esc(sym3(ev.home) + '/' + sym3(ev.away)) + '</b>' +
+      '<select id="dk-track-out" class="dk-ainput" style="margin-top:8px">' + sel + '</select>' +
+      '<input id="dk-track-odds" class="dk-ainput" type="number" step="0.01" min="1.01" value="' + (ev.current[active] != null ? Number(ev.current[active]).toFixed(2) : '') + '" placeholder="odds you take">' +
+      '<button class="dk-asave" data-desk-action="tracksave">Log pick</button></div>' +
+      '<div style="margin-top:14px">' + (rows || '<div class="small muted">No pick yet — log the first one up top.</div>') + '</div>' +
+      (rows ? '<div class="small muted" style="margin-top:10px">' + nWon + ' won · ' + nLost + ' lost · ' + nOpen + ' open</div>' : '') +
+      '</div></aside>';
+  }
+
   /* ---------------- replay ---------------- */
   function replayMax() {
     const ev = current(); if (!ev) return 0;
@@ -1610,6 +1721,22 @@ body.dk-full a[href="smartslip.html"]{display:none}
       replay.speed = parseInt(t.getAttribute('data-sp'), 10) || 1;
       if (replay.playing) { replayStop(); replay.playing = true; replaySchedule(); }
     }
+    else if (a === 'track') { trackOn = !trackOn; }
+    else if (a === 'tracksave') {
+      const ev = current();
+      const so = document.getElementById('dk-track-out');
+      const si = document.getElementById('dk-track-odds');
+      const val = si ? parseFloat(si.value) : NaN;
+      if (!ev || !so || !so.value || !(val > 1)) { toast('Pick the market and a valid odds first'); return; }
+      const list = trackList();
+      list.unshift({ id: String(ev.id) + '|' + so.value + '|' + Date.now(), evId: String(ev.id), out: so.value, odds: val, created: Date.now(), status: 'open' });
+      trackSave(list);
+      toast('🎯 Logged: ' + outLabel(ev, so.value) + ' @ ' + price(val));
+    }
+    else if (a === 'trackdel') {
+      const id = t.getAttribute('data-track');
+      trackSave(trackList().filter(tk => tk.id !== id));
+    }
     else if (a === 'theme') { theme = theme === 'dark' ? 'light' : 'dark'; }
     else if (a === 'drawer') { drawerOn = !drawerOn; }
     else if (a === 'alert') { alertOn = !alertOn; }
@@ -1650,6 +1777,13 @@ body.dk-full a[href="smartslip.html"]{display:none}
     replay.i = Math.max(0, parseInt(t.value, 10) || 0);
     replayStop();
     drawMain(); drawMom(); setLegend(); setVbar(); updateRbar();
+  });
+  document.addEventListener('change', function (e) {
+    const t = e.target && e.target.id === 'dk-track-out' ? e.target : null;
+    if (!t) return;
+    const ev = current(); if (!ev || !ev.current) return;
+    const inp = document.getElementById('dk-track-odds');
+    if (inp && ev.current[t.value] != null) inp.value = Number(ev.current[t.value]).toFixed(2);
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
