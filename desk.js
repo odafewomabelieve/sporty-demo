@@ -319,6 +319,17 @@
   .dk-vbar{gap:9px;padding:9px 10px}
   .dk-signal{display:none}
   .dk-hero b{font-size:12px}
+}
+/* full-bleed TradingView mode */
+body.dk-full{padding-bottom:0}
+body.dk-full .head{display:none}
+body.dk-full .wrap{max-width:none;padding:0}
+body.dk-full .dk-hero{margin:0;padding:10px 14px 8px;flex:none}
+body.dk-full .dk-root{height:calc(100vh - var(--dk-navh,56px));height:calc(100dvh - var(--dk-navh,56px));display:flex;flex-direction:column}
+body.dk-full .dk-term{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:0;border:0;box-shadow:none}
+body.dk-full .dk-main{flex:1 1 auto;min-height:0}
+body.dk-full .dk-symbar,body.dk-full .dk-toolbar,body.dk-full .dk-vbar{flex:none}
+body.dk-full a[href="smartslip.html"]{display:none}
 }`;
     document.head.appendChild(s);
     if (!document.getElementById('desk-v5-light-css')) {
@@ -374,6 +385,7 @@
     return '<button class="dk-tab' + (view === v ? ' on' : '') + '" data-desk-action="dtab" data-view="' + v + '">' + label + '</button>';
   }
   function render() {
+    try { document.body.classList.add('dk-full'); } catch (e) {}
     injectCss();
     const app = document.querySelector('#app');
     if (!app) return;
@@ -1208,4 +1220,11 @@
     if (!feed) render();
   };
   setInterval(function () { if (isActive() && !loading) loadDesk(true); }, 120 * 1000);
+  setInterval(function () {
+    try {
+      var on = isActive();
+      document.body.classList.toggle('dk-full', on);
+      if (on) { var nv = document.querySelector('.nav'); if (nv) document.documentElement.style.setProperty('--dk-navh', nv.offsetHeight + 'px'); }
+    } catch (e) {}
+  }, 400);
 })();
