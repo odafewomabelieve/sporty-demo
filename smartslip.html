@@ -38,6 +38,16 @@
   .medium { background:#9e6a03; color:#fff; }
   .started { background:#9e6a03; color:#fff; }
   .noscore { background:#30363d; color:#e6edf3; }
+  .pv-value { background:#0e4429; color:#3fb950; border:1px solid #238636; }
+  .pv-robbed { background:#490202; color:#f85149; border:1px solid #b62324; }
+  .pv-fair { background:#21262d; color:#8b949e; }
+  .lg-win { background:#1a7f37; color:#fff; }
+  .lg-loss { background:#b62324; color:#fff; }
+  .lg-pend { background:#21262d; color:#8b949e; }
+  .vb { padding:10px 14px; border-radius:12px; font-weight:800; font-size:14px; margin:10px 0; text-align:center; }
+  .vb-win { background:rgba(26,127,55,.15); border:1px solid #238636; color:#3fb950; }
+  .vb-loss { background:rgba(182,35,36,.12); border:1px solid #b62324; color:#f85149; }
+  .vb-part { background:rgba(158,106,3,.12); border:1px solid #9e6a03; color:#d29922; }
   .prob { font-variant-numeric: tabular-nums; font-weight:700; white-space:nowrap; margin-left:auto; }
   .sum { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
   .chip { padding:4px 10px; border-radius:99px; background:#21262d; font-size:12px; }
@@ -69,6 +79,7 @@
   <div id="status" class="muted hide"></div>
 
   <div id="legs" class="hide">
+    <div id="verdictbanner" class="vb hide"></div>
     <div class="sum" id="summary"></div>
     <div class="row">
       <button class="warn" id="cutweak">Cut the weak ones</button>
@@ -127,6 +138,29 @@
     return '<span class="badge ' + cls + '">' + label + '</span>';
   }
 
+  function priceBadge(l) {
+    if (!l.price_verdict) return '';
+    var m = {value:['VALUE','pv-value'], robbed:['ROBBED','pv-robbed'], fair:['FAIR','pv-fair']}[l.price_verdict] || ['',''];
+    if (!m[0]) return '';
+    var pct = l.edge != null ? ' ' + (l.edge > 0 ? '+' : '') + (l.edge * 100).toFixed(0) + '%' : '';
+    return '<span class="badge ' + m[1] + '">' + m[0] + pct + '</span>';
+  }
+  function resultBadge(l) {
+    if (!l.leg_result) return '';
+    var m = {win:['WIN','lg-win'], loss:['LOSS','lg-loss'], pending:['PLAYING','lg-pend']}[l.leg_result] || ['',''];
+    return m[0] ? '<span class="badge ' + m[1] + '">' + m[0] + '</span>' : '';
+  }
+  function verdictBanner() {
+    var f = S && S.final;
+    var el = document.getElementById('verdictbanner');
+    if (!f || !f.state || f.state === 'none') { show(el, false); return; }
+    var msg = '', cls = '';
+    if (f.state === 'won') { cls = 'vb-win'; msg = '✅ THIS SLIP DON LAND — all ' + f.decided + ' decided legs win'; }
+    else if (f.state === 'lost') { cls = 'vb-loss'; msg = '❌ THIS SLIP DON CUT — ' + f.lost + ' leg' + (f.lost > 1 ? 's' : '') + ' fail, e no fit win again'; }
+    else { cls = 'vb-part'; msg = '⏳ ' + f.won + ' win · ' + f.lost + ' fail · ' + f.pending + ' still dey play'; }
+    el.className = 'vb ' + cls; el.innerHTML = msg; show(el, true);
+  }
+
   function draw() {
     sum.innerHTML = '';
     var n = legs.filter(function(l){ return l.checked; }).length;
@@ -141,13 +175,19 @@
       (counts.weak ? '<span class="chip">' + counts.weak + ' weak</span>' : '') +
       (counts.started ? '<span class="chip">' + counts.started + ' don start</span>' : '') +
       (counts.noscore ? '<span class="chip">' + counts.noscore + ' no score</span>' : '');
+    var pv = {value:0, robbed:0}; legs.forEach(function(l){ if (pv[l.price_verdict] != null) pv[l.price_verdict]++; });
+    if (pv.value) sum.innerHTML += '<span class="chip pv-value">' + pv.value + ' value</span>';
+    if (pv.robbed) sum.innerHTML += '<span class="chip pv-robbed">' + pv.robbed + ' robbed</span>';
+    verdictBanner();
     list.innerHTML = legs.map(function(l, i) {
       var keep = l.started ? false : l.checked;
       return '<label class="leg"><input type="checkbox" data-i="' + i + '"' + (keep ? ' checked' : '') +
         (l.started ? ' disabled' : '') + '>' +
-        '<div><div class="t">' + l.home + ' vs ' + l.away + verdictBadge(l) + '</div>' +
+        '<div><div class="t">' + l.home + ' vs ' + l.away + verdictBadge(l) + priceBadge(l) + resultBadge(l) + '</div>' +
         '<div class="meta">' + (l.league || '') + ' · ' + (l.market_desc || ('market ' + l.marketId)) +
         ' · ' + (l.pick || '') + ' @ ' + (l.odds || '?') +
+        (l.price_verdict === 'value' && l.edge != null ? ' · ' + (l.edge * 100).toFixed(0) + '% above our fair price' : '') +
+        (l.price_verdict === 'robbed' && l.edge != null ? ' · ' + (l.edge * 100).toFixed(0) + '% below our fair price' : '') +
         (l.score_basis === 'market-implied' ? ' · market-implied score' : '') +
         (l.verdict === 'no score' && !l.started ? ' · we no get data for this league' : '') + '</div>' +
         (l.reason ? '<div class="reason">' + l.reason + '</div>' : '') + '</div>' +
