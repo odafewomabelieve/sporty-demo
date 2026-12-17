@@ -456,7 +456,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2 \u00b7 b30</span>' +
+      '<span class="dk-ver">v2 \u00b7 b32</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
@@ -913,7 +913,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     /* candles or line */
     if (ctype === 'candle' && sec) {
       const slot = plotW / Math.max(vsrc.length, 1);
-      const bw = clamp(slot * 0.62, 2, 18);
+      const bw = clamp(slot * 0.86, 2, 18);
       for (let i = 0; i < vsrc.length; i++) {
         const b = vsrc[i], x = X(b.t);
         const up = b.c >= b.o;
@@ -1011,7 +1011,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     let maxD = 0.004;
     for (const x of ds) maxD = Math.max(maxD, Math.abs(x.d));
     const slot = plotW / Math.max(ds.length, 1);
-    const bw = clamp(slot * 0.62, 2, 14);
+    const bw = clamp(slot * 0.86, 2, 14);
     const amp = mid - 14;
     for (const x of ds) {
       const px = geom.X(x.t);
