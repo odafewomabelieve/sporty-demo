@@ -82,6 +82,7 @@
   let pending = null;                      // first click of a ray
   let countdownTimer = null, redrawQueued = false;
   let theme = ui0.theme || 'dark';
+  let alertOn = false, alertDir = 'hi';   // price-alert panel
   const matchDraws = {};                   // event id -> drawings array (live)
 
   /* ---------------- themes ---------------- */
@@ -124,6 +125,67 @@
     if (i >= 0) w.splice(i, 1); else w.unshift(id);
     lsSet(LS_WATCH, w);
   }
+  const LS_ALERT = 'fo:desk:alerts';
+  function alertList() { const v = lsGet(LS_ALERT, []); return Array.isArray(v) ? v : []; }
+  function alertSave(a) { lsSet(LS_ALERT, a); }
+  function alertKey(evId, out, dir, target) { return String(evId) + '|' + out + '|' + dir + '|' + target; }
+  function alertLatest(ev, out) {
+    const pts = (ev.series || {})[out] || [];
+    if (pts.length) return pts[pts.length - 1].p;
+    return (ev.current || {})[out];
+  }
+  function checkAlerts() {
+    const evs = events();
+    const list = alertList();
+    let changed = false;
+    for (const al of list) {
+      if (al.hit) continue;
+      const ev = evs.find(e => String(e.id) === String(al.evId));
+      if (!ev) continue;
+      const p = alertLatest(ev, al.out);
+      if (p == null) continue;
+      if ((al.dir === 'hi' && p >= al.target) || (al.dir === 'lo' && p <= al.target)) {
+        al.hit = Date.now(); changed = true;
+        const label = sym3(ev.home) + '/' + sym3(ev.away);
+        toast('\ud83d\udd14 ' + label + ' ' + outLabel(ev, al.out) + ' don reach ' + price(p) + ' (target ' + (al.dir === 'hi' ? '\u2265 ' : '\u2264 ') + price(al.target) + ')');
+        try { if (window.Notification && Notification.permission === 'granted') new Notification('Sporty Desk alert: ' + label, { body: outLabel(ev, al.out) + ' now ' + price(p) }); } catch (e) {}
+      }
+    }
+    if (changed) alertSave(list);
+    return changed;
+  }
+  function alertPanelHtml(ev) {
+    const outNames = Object.keys(ev.current || {});
+    const active = selOut && outNames.indexOf(selOut) >= 0 ? selOut : (bestGap(ev) || { name: outNames[0] }).name;
+    const cur = alertLatest(ev, active);
+    const rows = alertList().map(function (al) {
+      const aev = events().find(e => String(e.id) === String(al.evId));
+      const sym = aev ? sym3(aev.home) + '/' + sym3(aev.away) : 'old match';
+      const p = aev ? alertLatest(aev, al.out) : null;
+      return '<div class="dk-arow' + (al.hit ? ' hit' : '') + '">' +
+        '<div style="min-width:0"><div class="sym">' + esc(sym) + '</div>' +
+        '<div class="small muted">' + esc(aev ? outLabel(aev, al.out) : al.out) + ' · ' + (al.dir === 'hi' ? 'reach \u2265' : 'fall \u2264') + ' <b>' + price(al.target) + '</b>' +
+        (p != null ? ' · now ' + price(p) : '') + '</div></div>' +
+        '<span class="dk-aflag' + (al.hit ? ' on' : '') + '">' + (al.hit ? 'HIT' : 'armed') + '</span>' +
+        '<button class="dk-star" data-desk-action="alertdel" data-alert="' + esc(al.id) + '" title="Remove alert">\u2715</button></div>';
+    }).join('');
+    return '<aside class="dk-drawer dk-apanel">' +
+      '<div class="dk-drawer-head"><b>\ud83d\udd14 Price alerts</b>' +
+      '<button class="dk-iconbtn" data-desk-action="alert" style="padding:4px 9px">\u2715</button></div>' +
+      '<div class="dk-dbody">' +
+      '<div class="small muted" style="margin:0 0 10px">E dey ping the moment the odds reach your target — e dey check every minute while the Desk dey open.</div>' +
+      '<div><b style="font-size:12px">' + esc(sym3(ev.home) + '/' + sym3(ev.away)) + '</b>' +
+      '<div class="small muted">' + esc(outLabel(ev, active)) + ' · now ' + price(cur) + '</div>' +
+      '<div class="dk-aseg">' +
+      '<button class="' + (alertDir === 'hi' ? 'on' : '') + '" data-desk-action="alertdir" data-dir="hi">REACH \u2265</button>' +
+      '<button class="' + (alertDir === 'lo' ? 'on' : '') + '" data-desk-action="alertdir" data-dir="lo">FALL \u2264</button>' +
+      '</div>' +
+      '<input id="dk-alert-target" class="dk-ainput" type="number" step="0.01" min="1.01" value="' + (cur != null ? Number(cur).toFixed(2) : '') + '" placeholder="target odds">' +
+      '<button class="dk-asave" data-desk-action="alertsave">Arm alert</button></div>' +
+      '<div style="margin-top:14px">' + (rows || '<div class="small muted">No alert yet — arm the first one up top.</div>') + '</div>' +
+      '</div></aside>';
+  }
+
   function drawsGet(id) {
     if (matchDraws[id]) return matchDraws[id];
     const v = lsGet(LS_DRAW + id, []);
@@ -148,6 +210,7 @@
       .then(j => {
         feed = j; lastLoadedAt = Date.now();
         if (sel && !(feed.events || []).some(e => String(e.id) === String(sel))) sel = null;
+        checkAlerts();
         if (isActive()) { render(); scheduleSparks(); }
       })
       .catch(e => { feed = { error: (e && e.message) || 'Desk feed unavailable' }; if (isActive()) render(); })
@@ -228,6 +291,21 @@
 .dk-iconbtn:hover{border-color:rgba(0,229,113,.55);color:var(--g)}
 .dk-iconbtn.on{color:var(--gold);border-color:rgba(240,169,46,.65);background:rgba(240,169,46,.1)}
 .dk-iconbtn.starred{color:var(--gold)}
+.dk-apanel{position:absolute;right:0;top:0;bottom:0;width:min(320px,94%);z-index:40;box-shadow:-20px 0 50px rgba(0,0,0,.6)}
+.dk-aseg{display:flex;gap:6px;margin:8px 0}
+.dk-aseg button{flex:1;border:1px solid #2a333b;background:#0e141b;color:#cfd9e2;border-radius:8px;padding:7px 4px;font-size:10px;font-weight:800;cursor:pointer}
+.dk-aseg button.on{color:var(--gold);border-color:rgba(240,169,46,.65);background:rgba(240,169,46,.1)}
+.dk-ainput{width:100%;box-sizing:border-box;background:#0e141b;border:1px solid #2a333b;border-radius:8px;color:#e8eef3;padding:9px 10px;font-size:13px;font-weight:700}
+.dk-asave{width:100%;margin-top:8px;background:var(--gold);color:#140f04;border:0;border-radius:8px;padding:10px;font-size:12px;font-weight:900;cursor:pointer}
+.dk-arow{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--bd)}
+.dk-arow .sym{font-size:12px;font-weight:800}
+.dk-aflag{font-size:9px;font-weight:900;letter-spacing:.08em;padding:3px 8px;border-radius:999px;background:#141c24;color:#8fa2b5;white-space:nowrap}
+.dk-aflag.on{background:rgba(0,229,113,.15);color:#00e571}
+.dk-arow.hit{background:rgba(0,229,113,.06)}
+.dk-root.light .dk-aseg button{background:#eef1f6;border-color:#c8d0da;color:#333}
+.dk-root.light .dk-ainput{background:#eef1f6;border-color:#c8d0da;color:#131722}
+.dk-root.light .dk-aflag{background:#e8ebf1;color:#667}
+.dk-root.light .dk-drawer.dk-apanel{background:#f8f9fd}
 .dk-toolbar{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
 .dk-seg{display:flex;border:1px solid #2a333b;border-radius:9px;overflow:hidden;background:#0e141b}
 .dk-seg button{border:0;background:transparent;color:#9aa7b4;padding:7px 12px;font-size:11px;font-weight:800;letter-spacing:.06em;cursor:pointer}
@@ -449,6 +527,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<span class="c' + (cd && cd !== 'LIVE' && /^([0-9]+)h/.test(cd) ? ' soon' : '') + '">' + (cd ? esc(cd) + (cd === 'LIVE' ? '' : ' to kickoff') : 'off the desk') + '</span></span>' +
       '<span class="grow"></span>' +
       '<button class="dk-iconbtn' + (star ? ' starred' : '') + '" data-desk-action="star" title="Watchlist">' + (star ? '★' : '☆') + '</button>' +
+      '<button class="dk-iconbtn' + (alertOn ? ' on' : (alertList().some(function(al){return String(al.evId) === String(ev.id);}) ? ' starred' : '')) + '" data-desk-action="alert" title="Price alerts">🔔</button>' +
       '<button class="dk-iconbtn' + (drawerOn ? ' on' : '') + '" data-desk-action="drawer" title="Team fundamentals">◧ Fundamentals</button>' +
       '<button class="dk-iconbtn" data-desk-action="theme" title="Light / dark theme">' + (theme === 'dark' ? '☀' : '☾') + '</button>' +
       '<button class="dk-iconbtn" data-desk-action="share" title="Share chart image">⇪ Share</button>' +
@@ -483,7 +562,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<button class="dk-iconbtn" data-desk-action="drawer" style="padding:4px 9px">✕</button></div>' +
       '<div class="dk-dbody" data-dk="dbody"></div></aside>' : '';
     return rootOpen() + '<div class="dk-term">' + bar + tools +
-      '<div class="dk-main">' + chartcol + drawer + '</div></div></div>';
+      '<div class="dk-main">' + chartcol + (alertOn ? alertPanelHtml(ev) : '') + drawer + '</div></div></div>';
   }
 
   /* ---------------- screener ---------------- */
@@ -1303,6 +1382,25 @@ body.dk-full a[href="smartslip.html"]{display:none}
     else if (a === 'mom') { momOn = !momOn; }
     else if (a === 'theme') { theme = theme === 'dark' ? 'light' : 'dark'; }
     else if (a === 'drawer') { drawerOn = !drawerOn; }
+    else if (a === 'alert') { alertOn = !alertOn; }
+    else if (a === 'alertdir') { alertDir = t.getAttribute('data-dir') || 'hi'; }
+    else if (a === 'alertdel') {
+      const id = t.getAttribute('data-alert');
+      alertSave(alertList().filter(al => al.id !== id));
+    }
+    else if (a === 'alertsave') {
+      const inp = document.getElementById('dk-alert-target');
+      const val = inp ? parseFloat(inp.value) : NaN;
+      const ev = current();
+      if (!ev || !(val > 1)) { toast('Enter a valid target odds (above 1.00)'); return; }
+      const outNames = Object.keys(ev.current || {});
+      const active = selOut && outNames.indexOf(selOut) >= 0 ? selOut : (bestGap(ev) || { name: outNames[0] }).name;
+      const list = alertList();
+      list.unshift({ id: alertKey(ev.id, active, alertDir, val), evId: String(ev.id), out: active, dir: alertDir, target: val, created: Date.now(), hit: null });
+      alertSave(list);
+      try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(function(){}); } catch (e2) {}
+      toast('🔔 Alert armed: ' + sym3(ev.home) + '/' + sym3(ev.away) + ' ' + (alertDir === 'hi' ? '≥ ' : '≤ ') + price(val));
+    }
     else if (a === 'selout') { selOut = t.getAttribute('data-out'); }
     else if (a === 'tool') { tool = tool === 'ray' ? 'cross' : 'ray'; pending = null; }
     else if (a === 'undo') {
@@ -1333,6 +1431,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (!feed) render();
   };
   setInterval(function () { if (isActive() && !loading) loadDesk(true); }, 120 * 1000);
+  setInterval(function () { if (isActive() && !loading) checkAlerts(); }, 60 * 1000);
   setInterval(function () {
     try {
       var on = isActive();
