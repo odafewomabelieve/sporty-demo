@@ -109,6 +109,27 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
 @keyframes sa-bar{0%,58%{width:0}78%,92%{width:78%}100%{width:0}}
 .anim-meta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--muted);margin-top:8px}
 @media (prefers-reduced-motion: reduce){.anim-card .scan,.anim-row .flip .a,.anim-row .flip .b,.anim-pick,.anim-badge .s1,.anim-badge .s2,.anim-bar i{animation:none}.anim-row .flip .b,.anim-badge .s1{opacity:0}.anim-badge .s2{opacity:1}.anim-bar i{width:78%}.anim-pick{border-color:rgba(0,229,113,.7);background:var(--green-soft)}}
+
+/* feature cards: smart slip + desk */
+.feat{margin-top:6px}
+.feat-card{padding:22px 20px}
+.feat-card .new-dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;margin-right:6px;box-shadow:0 0 10px var(--green);animation:sa-pulse 2s ease infinite}
+@keyframes sa-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.slip-mock{border:1px solid var(--line2);border-radius:14px;background:var(--card2);padding:14px;margin:0 0 18px}
+.slip-code{font-family:var(--mono);font-size:15px;letter-spacing:3px;color:#fff;background:#0d1117;border:1px dashed var(--line2);border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.slip-code i{font-style:normal;font-size:10.5px;letter-spacing:.14em;color:var(--green);font-weight:700}
+.slip-leg{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--txt)}
+.slip-leg:last-child{border-bottom:0}
+.tag{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.tag-v{background:var(--green-soft);color:var(--green);border:1px solid rgba(0,229,113,.5)}
+.tag-f{background:var(--card);color:var(--muted);border:1px solid var(--line2)}
+.tag-r{background:var(--amber-soft);color:var(--amber);border:1px solid rgba(240,169,46,.55)}
+.slip-final{margin-top:12px;border:1px solid rgba(0,229,113,.5);border-radius:12px;background:var(--green-soft);padding:10px 14px;font-size:13.5px;color:#c9f7dd}
+.desk-mock{border:1px solid var(--line2);border-radius:14px;background:#0a0f15;padding:12px 10px 8px;margin:0 0 18px}
+.desk-mock svg{display:block;width:100%;height:auto}
+.desk-chips{display:flex;gap:8px;padding:8px 4px 4px;flex-wrap:wrap}
+.desk-chips span{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:#cfd6dc;border:1px solid var(--line2);border-radius:999px;padding:4px 10px}
+.desk-chips span.on{color:var(--green);border-color:rgba(0,229,113,.5);background:var(--green-soft)}
 </style>
 </head>
 <body>
@@ -132,6 +153,57 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
     <div class="chips">
       <span class="chip"><b>Free</b> to open</span>
       <span class="chip">18+ · Bet responsibly</span>
+    </div>
+  </section>
+
+  <section id="features" class="feat">
+    <p class="sec">TWO WAYS TO USE IT</p>
+
+    <div class="card feat-card">
+      <div class="chead">
+        <span class="lbl"><i class="new-dot"></i>SMART SLIP · CODE CHECKER</span>
+        <span class="badge badge-out-green">NEW</span>
+      </div>
+      <h2>Paste a booking code. We judge am.</h2>
+      <p class="csub">Every leg gets graded against our fair price. Keep the value, cut the robbed legs, and share the clean code.</p>
+      <div class="slip-mock">
+        <div class="slip-code">WD321W<i>PASTE ANY CODE</i></div>
+        <div class="slip-leg"><span>Arsenal vs Chelsea · Home</span><b class="tag tag-v">VALUE +14%</b></div>
+        <div class="slip-leg"><span>Man City v Everton · Over 2.5</span><b class="tag tag-f">FAIR</b></div>
+        <div class="slip-leg"><span>Leeds v Villa · BTTS Yes</span><b class="tag tag-r">ROBBED</b></div>
+        <div class="slip-final">✅ Slip wey don finish: 5 of 7 decided legs won</div>
+      </div>
+      <a class="btn btn-green" href="smartslip.html">Try Smart Slip →</a>
+    </div>
+
+    <div class="card feat-card">
+      <div class="chead">
+        <span class="lbl"><i class="new-dot"></i>SPORTY DESK · LIVE ODDS TAPE</span>
+        <span class="badge badge-out-green">LIVE</span>
+      </div>
+      <h2>Watch odds like a trader.</h2>
+      <p class="csub">Line movement charts with the model's fair price on top. Where price and fair disagree, that is the signal.</p>
+      <div class="desk-mock">
+        <svg viewBox="0 0 320 132" role="img" aria-label="Odds line movement chart with fair price">
+          <line x1="0" y1="24" x2="320" y2="24" stroke="#1d2530" stroke-width="1"/>
+          <line x1="0" y1="56" x2="320" y2="56" stroke="#1d2530" stroke-width="1"/>
+          <line x1="0" y1="88" x2="320" y2="88" stroke="#1d2530" stroke-width="1"/>
+          <line x1="0" y1="72" x2="320" y2="60" stroke="#f0a92e" stroke-width="1.4" stroke-dasharray="5 4" opacity=".85"/>
+          <text x="8" y="56" fill="#f0a92e" font-size="8.5" font-family="monospace" letter-spacing="1">FAIR 1.92</text>
+          <polyline points="14,34 44,40 74,36 104,48 134,44 164,58 194,54 224,66 254,62 284,76 306,80"
+            fill="none" stroke="#00e571" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="306" cy="80" r="4" fill="#00e571">
+            <animate attributeName="r" values="4;6;4" dur="1.6s" repeatCount="indefinite"/>
+            <animate attributeName="opacity" values="1;.5;1" dur="1.6s" repeatCount="indefinite"/>
+          </circle>
+          <rect x="236" y="88" rx="9" width="66" height="22" fill="#00e571"/>
+          <text x="269" y="103" text-anchor="middle" fill="#04120a" font-size="11.5" font-weight="bold" font-family="monospace">2.14 ▾</text>
+          <text x="8" y="120" fill="#77828c" font-size="8.5" font-family="monospace" letter-spacing="1">BEST PRICE</text>
+          <text x="252" y="120" fill="#77828c" font-size="8.5" font-family="monospace" letter-spacing="1">ARSENAL 1X2</text>
+        </svg>
+        <div class="desk-chips"><span class="on">BAND</span><span>EMA</span><span>MOMENTUM</span><span>STEAM</span></div>
+      </div>
+      <a class="btn btn-ghost" href="board.html?desk=v2">Open the Desk →</a>
     </div>
   </section>
 
