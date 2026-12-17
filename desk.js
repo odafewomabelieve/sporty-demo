@@ -67,6 +67,8 @@
   const ui0 = lsGet(LS_UI, {});
   let view = ui0.view || 'chart';          // chart | screener | watch
   let sel = ui0.sel || null;               // selected event id
+  /* deep link: ?desk=v2 opens the Desk chart view even with no saved state */
+  if (new URLSearchParams(location.search).get('desk') === 'v2') view = 'chart';
   let tf = ui0.tf || '4H';                 // 1H | 4H | 1D | 3D | ALL
   let ctype = ui0.ctype || 'candle';       // line | candle | area
   let emaOn = ui0.emaOn !== false, fairOn = ui0.fairOn !== false, momOn = ui0.momOn !== false, valOn = ui0.valOn !== false, bandOn = ui0.bandOn !== false;
@@ -473,7 +475,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2 \u00b7 b38</span>' +
+      '<span class="dk-ver">v2 \u00b7 b39</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
