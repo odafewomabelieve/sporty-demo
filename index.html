@@ -140,6 +140,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
       <div><b>Sporty</b> <span>Analytics</span> <em style="font-style:normal;font-size:11px;color:#9aa7b4">Beta 1.0</em></div>
     </div>
     <a class="btn btn-green btn-sm" href="board.html">Open App →</a>
+    <a class="btn btn-ghost btn-sm tg-alerts-lnk" href="#">Get Telegram alerts</a>
   </div>
 </header>
 
@@ -148,6 +149,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
     <p>Most punters guess every day. <b class="lead">SportyAnalytics measures.</b> We scan <b>live prices</b> against our statistical model, and we only speak when the price is paying more than the numbers say it should. No edge? We stay silent. That discipline is the product.</p>
     <div class="ctas">
       <a class="btn btn-green" href="board.html">Open the Live App →</a>
+      <a class="btn btn-ghost tg-alerts-lnk" href="#">Get Telegram alerts</a>
       <a class="btn btn-ghost" href="#example">See a live example</a>
     </div>
     <div class="chips">
@@ -254,6 +256,10 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
     if(!v.muted){var p=v.play(); if(p&&p.catch)p.catch(function(){});}
   });
 })();
+</script>
+<script>
+(function(){function go(e){e.preventDefault();fetch("https://sporty-backend-4bz5.onrender.com/api/alert-pair").then(function(r){return r.json()}).then(function(d){if(d&&d.url){window.open(d.url,"_blank")}else{location.href="https://t.me/Sportydesk_alert_bot"}}).catch(function(){location.href="https://t.me/Sportydesk_alert_bot"})}
+var els=document.querySelectorAll(".tg-alerts-lnk");for(var i=0;i<els.length;i++)els[i].addEventListener("click",go);})();
 </script>
 </body>
 </html>
