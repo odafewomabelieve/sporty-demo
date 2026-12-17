@@ -78,6 +78,8 @@
   let matchLoading = null;                 // id currently fetching
   let cross = null;                        // {x, y} css px inside price canvas
   let vport = null, viewKey = '', dragMoved = false;   // pan/zoom viewport
+  let vscale = 1, voff = 0;                 // price-axis zoom + offset
+  const ZMAXW = 60, ZLEFT = -12, ZRIGHT = 4;
   let tool = 'cross';                      // cross | ray
   let pending = null;                      // first click of a ray
   let countdownTimer = null, redrawQueued = false;
@@ -826,7 +828,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     /* pan + zoom viewport (TradingView style) */
     const fullT0 = t0, fullT1 = t1;
     const vKey = tf + '|' + String(ev.id) + '|' + name;
-    if (viewKey !== vKey) { vport = null; viewKey = vKey; }
+    if (viewKey !== vKey) { vport = null; viewKey = vKey; vscale = 1; voff = 0; }
     if (!vport) vport = { a: 0, b: 1 };
     const spanFull = Math.max(fullT1 - fullT0, 1);
     const barSpace = spanFull / Math.max(bars.length, 1);
@@ -839,8 +841,11 @@ body.dk-full a[href="smartslip.html"]{display:none}
     let lo = Infinity, hi = -Infinity;
     for (const b of vsrc) { lo = Math.min(lo, b.l); hi = Math.max(hi, b.h); }
     if (fairOn && ev.fair && ev.fair[name]) { lo = Math.min(lo, ev.fair[name]); hi = Math.max(hi, ev.fair[name]); }
-    const spanP = Math.max(hi - lo, 0.03);
+    let spanP = Math.max(hi - lo, 0.03);
     lo -= spanP * 0.09; hi += spanP * 0.09;
+    const cP = (lo + hi) / 2, halfP = (hi - lo) / 2 * vscale;
+    lo = cP - halfP + voff; hi = cP + halfP + voff;
+    spanP = hi - lo;
     const X = t => PADL + (t - t0) / (t1 - t0) * (plotW - PADL);
     const Y = p => plotH - (p - lo) / (hi - lo) * plotH;
     geom = { X, Y, t0, t1, lo, hi, plotW, plotH, w, h, name, ev, bars, sec, fullSpan: spanFull, minWin: minWin };
@@ -1187,7 +1192,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     wrap.dataset.pz = '1';
     wrap.style.touchAction = 'none';
     const ptrs = new Map();
-    let pan = null, pinch = null;
+    let pan = null, pinch = null, mode = null, pax = null;
     function scheduleDraw() {
       if (rafPend) return;
       rafPend = true;
@@ -1198,35 +1203,59 @@ body.dk-full a[href="smartslip.html"]{display:none}
       const w0 = vport.b - vport.a;
       const frac = clamp((px - PADL) / Math.max(geom.plotW - PADL, 1), 0, 1);
       const anchor = vport.a + frac * w0;
-      const nw = clamp(w0 * factor, geom.minWin || 0.002, 14);
+      const nw = clamp(w0 * factor, geom.minWin || 0.002, ZMAXW);
       let na = anchor - frac * nw, nb = na + nw;
-      if (na < -5) { na = -5; nb = na + nw; }
-      if (nb > 4) { nb = 4; na = nb - nw; }
-      vport.a = clamp(na, -5, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), 4);
+      if (na < ZLEFT) { na = ZLEFT; nb = na + nw; }
+      if (nb > ZRIGHT) { nb = ZRIGHT; na = nb - nw; }
+      vport.a = clamp(na, ZLEFT, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), ZRIGHT);
       scheduleDraw();
     }
     wrap.addEventListener('pointerdown', function (e) {
       if (!geom || !vport) return;
+      const rectD = wrap.getBoundingClientRect();
+      const xIn = e.clientX - rectD.left, yIn = e.clientY - rectD.top;
+      mode = null; pax = null;
+      if (xIn > geom.plotW) { mode = 'paxis'; pax = { y: e.clientY, s: vscale }; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
+      if (yIn > geom.plotH) { mode = 'xaxis'; pax = { x: e.clientX, w0: vport.b - vport.a, cx: (vport.a + vport.b) / 2 }; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 1) {
-        pan = { x: e.clientX, a: vport.a, b: vport.b };
+        pan = { x: e.clientX, y: e.clientY, voff: voff, a: vport.a, b: vport.b };
         dragMoved = false;
         wrap.style.cursor = 'grabbing';
         try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
       } else if (ptrs.size === 2) {
-        const ps = [];
-        ptrs.forEach(function (p) { ps.push(p.x); });
-        pinch = { d: Math.abs(ps[0] - ps[1]) || 1, a: vport.a, b: vport.b };
+        const ps = [], pys = [];
+        ptrs.forEach(function (p) { ps.push(p.x); pys.push(p.y); });
+        pinch = { d: Math.abs(ps[0] - ps[1]) || 1, a: vport.a, b: vport.b, dv: Math.abs(pys[0] - pys[1]) || 1, s: vscale };
         pan = null;
       }
     });
     wrap.addEventListener('pointermove', function (e) {
       if (!ptrs.has(e.pointerId)) return;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (mode === 'paxis' && pax) {
+        const dy = e.clientY - pax.y;
+        vscale = clamp(pax.s * Math.exp(dy / 220), 0.35, 30);
+        scheduleDraw(); return;
+      }
+      if (mode === 'xaxis' && pax && geom) {
+        const dx = e.clientX - pax.x;
+        const nw = clamp(pax.w0 * Math.exp(-dx / 160), geom.minWin || 0.002, ZMAXW);
+        let na = pax.cx - nw / 2, nb = na + nw;
+        if (na < ZLEFT) { na = ZLEFT; nb = na + nw; }
+        if (nb > ZRIGHT) { nb = ZRIGHT; na = nb - nw; }
+        vport.a = clamp(na, ZLEFT, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), ZRIGHT);
+        scheduleDraw(); return;
+      }
       if (ptrs.size === 2 && pinch && geom) {
-        const ps = [];
-        ptrs.forEach(function (p) { ps.push(p.x); });
+        const ps = [], pys = [];
+        ptrs.forEach(function (p) { ps.push(p.x); pys.push(p.y); });
         const d = Math.abs(ps[0] - ps[1]) || 1;
+        const dv = Math.abs(pys[0] - pys[1]) || 1;
+        if (dv > d * 1.15) {
+          vscale = clamp(pinch.s * (pinch.dv / dv), 0.35, 30);
+          scheduleDraw(); return;
+        }
         const rect = wrap.getBoundingClientRect();
         const px = (ps[0] + ps[1]) / 2 - rect.left;
         const w0 = pinch.b - pinch.a;
@@ -1243,12 +1272,16 @@ body.dk-full a[href="smartslip.html"]{display:none}
       }
       if (pan && geom && view) {
         const dx = e.clientX - pan.x;
-        if (Math.abs(dx) > 3) dragMoved = true;
+        const dy = e.clientY - pan.y;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
         const rect = wrap.getBoundingClientRect();
         const w0 = pan.b - pan.a;
         const dNorm = -dx / Math.max(rect.width - AXIS_W, 1) * w0;
-        vport.a = clamp(pan.a + dNorm, -5, 0.985);
+        vport.a = clamp(pan.a + dNorm, ZLEFT, 0.985);
         vport.b = vport.a + Math.max(w0, 0.02);
+        if (vscale > 1.001) {
+          voff = pan.voff + dy / Math.max(geom.plotH, 1) * (geom.hi - geom.lo);
+        }
         scheduleDraw();
       }
     });
@@ -1262,8 +1295,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
       } else if (ptrs.size === 1) {
         const p = [];
         ptrs.forEach(function (q) { p.push(q); });
-        pan = { x: p[0].x, a: vport.a, b: vport.b };
-      }
+        pan = { x: p[0].x, y: p[0].y, voff: voff, a: vport.a, b: vport.b };
+      } else { mode = null; pax = null; }
     }
     wrap.addEventListener('pointerup', endPtr);
     wrap.addEventListener('pointercancel', endPtr);
@@ -1273,7 +1306,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       const rect = wrap.getBoundingClientRect();
       zoomAt(e.clientX - rect.left, e.deltaY > 0 ? 1.12 : 1 / 1.12);
     }, { passive: false });
-    wrap.addEventListener('dblclick', function () { vport = null; scheduleDraw(); });
+    wrap.addEventListener('dblclick', function () { vport = null; vscale = 1; voff = 0; scheduleDraw(); });
   }
   function posOf(e) {
     const wrap = document.querySelector('[data-dk="wrap"]');
