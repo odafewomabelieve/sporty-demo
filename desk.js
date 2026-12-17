@@ -457,7 +457,7 @@
       '</div>';
     const momH = momOn ? '<div class="dk-momwrap" style="position:relative;height:64px;border-top:1px solid var(--bd)"><canvas data-dk="mom"></canvas><span style="position:absolute;top:5px;left:12px;font-size:9px;font-weight:800;letter-spacing:.14em;color:#77869a;text-transform:uppercase">Momentum · per candle change</span></div>' : '';
     const chartcol =
-      '<div class="dk-chartcol">' + outs +
+      '<div class="dk-chartcol">' + chips +
       '<div class="dk-cwrap" data-dk="wrap">' +
       '<div class="dk-legend" data-dk="legend"></div>' +
       '<span class="dk-tipline" data-dk="tip"></span>' +
