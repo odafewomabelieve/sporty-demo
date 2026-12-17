@@ -393,6 +393,20 @@
 .dk-picker input:focus{border-color:var(--g)}
 .dk-picker .list{overflow:auto;padding:8px}
 .dk-empty{padding:26px 16px;text-align:center;color:var(--mut);font-size:13px;line-height:1.6}
+/* v38 front-end polish */
+.dk-legend{background:rgba(8,13,19,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(29,37,48,.9);border-radius:10px;padding:7px 11px;box-shadow:0 6px 22px rgba(0,0,0,.45)}
+.dk-root.light .dk-legend{background:rgba(255,255,255,.88);border-color:#d7dde6;box-shadow:0 6px 18px rgba(20,30,45,.12)}
+.dk-chip,.dk-seg button,.dk-tab,.dk-iconbtn,.dk-symbol{transition:border-color .15s ease,box-shadow .15s ease,transform .12s ease,background .15s ease}
+.dk-seg button.on{background:linear-gradient(180deg,#00f383,#00cb60);box-shadow:0 2px 12px rgba(0,229,113,.4)}
+.dk-root.light .dk-seg button.on{background:linear-gradient(180deg,#00c95f,#00a850)}
+.dk-tab.on{background:linear-gradient(180deg,rgba(0,229,113,.24),rgba(0,229,113,.1));box-shadow:0 0 14px rgba(0,229,113,.22)}
+.dk-chip.on{box-shadow:0 0 12px rgba(0,229,113,.2)}
+.dk-iconbtn:hover{transform:translateY(-1px)}
+.dk-symbol{background:linear-gradient(180deg,#101820,#0c1218)}
+.dk-root.light .dk-symbol{background:linear-gradient(180deg,#fff,#f2f5f9)}
+.dk-term{box-shadow:0 18px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.045)}
+.dk-srow{transition:border-color .15s,box-shadow .15s,transform .15s}
+.dk-srow:hover{transform:translateY(-1px)}
 @media(max-width:900px){
   .dk-drawer{position:absolute;right:0;top:0;bottom:0;width:min(340px,92%);z-index:5;box-shadow:-20px 0 50px rgba(0,0,0,.6);max-height:none}
   .dk-srow{grid-template-columns:26px 20px minmax(120px,1.6fr) 64px 74px 70px 84px;gap:7px}
@@ -459,7 +473,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2 \u00b7 b37</span>' +
+      '<span class="dk-ver">v2 \u00b7 b38</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
@@ -511,6 +525,16 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (name === ev.home) return sym3(ev.home);
     if (name === ev.away) return sym3(ev.away);
     return name.length > 12 ? sym3(name) : name;
+  }
+  function rr(g, x, y, w2, h2, r2) {
+    r2 = Math.min(r2, h2 / 2, w2 / 2);
+    g.beginPath();
+    g.moveTo(x + r2, y);
+    g.arcTo(x + w2, y, x + w2, y + h2, r2);
+    g.arcTo(x + w2, y + h2, x, y + h2, r2);
+    g.arcTo(x, y + h2, x, y, r2);
+    g.arcTo(x, y, x + w2, y, r2);
+    g.closePath();
   }
   function chipBtn(action, label, on, attr, attrVal) {
     return '<button class="dk-chip' + (on ? ' on' : '') + '" data-desk-action="' + action + '"' +
@@ -930,7 +954,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       g.beginPath(); g.moveTo(PADL, fy); g.lineTo(plotW, fy); g.stroke();
       g.restore();
       g.fillStyle = T('fairTagBg');
-      g.fillRect(plotW, fy - 8, AXIS_W, 16);
+      rr(g, plotW, fy - 8, AXIS_W, 16, 4); g.fill();
       g.fillStyle = T('fairTagText'); g.textAlign = 'left'; g.textBaseline = 'middle';
       g.font = '800 9.5px ui-monospace,Consolas,monospace';
       g.fillText('FAIR ' + ev.fair[name].toFixed(2), plotW + 4, fy);
@@ -973,6 +997,27 @@ body.dk-full a[href="smartslip.html"]{display:none}
       g.strokeStyle = T('line'); g.lineWidth = 1.8;
       g.shadowColor = T('lineGlow'); g.shadowBlur = 7;
       g.stroke(); g.shadowBlur = 0;
+    }
+    /* last price: dotted line + axis pill (TradingView style) */
+    if (bars.length) {
+      const lb = bars[bars.length - 1];
+      const py = Y(lb.c);
+      if (py >= 0 && py <= plotH) {
+        const lv = bars.length > 1 ? bars[bars.length - 2] : null;
+        const lUp = !lv || lb.c >= lv.c;
+        g.save();
+        g.setLineDash([2, 3]);
+        g.strokeStyle = lUp ? T('up') : T('down'); g.lineWidth = 1;
+        g.globalAlpha = .5;
+        g.beginPath(); g.moveTo(PADL, py); g.lineTo(plotW, py); g.stroke();
+        g.restore();
+        const ptxt = lb.c.toFixed(2);
+        g.font = '800 10px ui-monospace,Consolas,monospace';
+        rr(g, plotW + 1, py - 9, AXIS_W - 2, 18, 5);
+        g.fillStyle = lUp ? T('up') : T('down'); g.fill();
+        g.fillStyle = '#04120a'; g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.fillText(ptxt, plotW + 6, py);
+      }
     }
     /* value markers: the exact points the model sees value (market paying over fair) */
     geom.valmap = {};
@@ -1141,7 +1186,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       g.setLineDash([]);
       g.fillStyle = T('tagBg');
       const label = (geom.sec ? timeShort(best.t) : dayShort(best.t)) + (geom.sec && best.t % 86400 === 0 ? '' : '');
-      g.fillRect(clamp(bx - 42, PADL, plotW - 84), plotH + 2, 84, 16);
+      rr(g, clamp(bx - 42, PADL, plotW - 84), plotH + 2, 84, 16, 4); g.fill();
       g.fillStyle = T('tagText'); g.font = '9.5px ui-monospace,Consolas,monospace';
       g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillText(label, clamp(bx - 38, PADL + 2, plotW - 80), plotH + 10);
@@ -1150,7 +1195,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     g.beginPath(); g.moveTo(PADL, cy); g.lineTo(plotW, cy); g.stroke();
     g.setLineDash([]);
     const pv = geom.lo + (plotH - cy) / plotH * (geom.hi - geom.lo);
-    g.fillStyle = T('tagBg2'); g.fillRect(plotW, cy - 8, AXIS_W, 16);
+    g.fillStyle = T('tagBg2'); rr(g, plotW, cy - 8, AXIS_W, 16, 4); g.fill();
     g.fillStyle = T('tagText'); g.font = '800 10px ui-monospace,Consolas,monospace';
     g.textAlign = 'left'; g.textBaseline = 'middle';
     g.fillText(pv.toFixed(2), plotW + 5, cy);
