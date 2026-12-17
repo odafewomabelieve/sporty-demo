@@ -1281,7 +1281,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
         const dNorm = -dx / Math.max(rect.width - AXIS_W, 1) * w0;
         vport.a = clamp(pan.a + dNorm, ZLEFT, 0.985);
         vport.b = vport.a + Math.max(w0, 0.02);
-        if (vscale > 1.001) {
+        const vNow = vscale * (vport && vport.b - vport.a > 1 ? vport.b - vport.a : 1);
+        if (vNow > 1.001) {
           voff = pan.voff + dy / Math.max(geom.plotH, 1) * (geom.hi - geom.lo);
         }
         scheduleDraw();
