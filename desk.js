@@ -747,10 +747,9 @@ body.dk-full a[href="smartslip.html"]{display:none}
     const vKey = tf + '|' + String(ev.id) + '|' + name;
     if (viewKey !== vKey) { vport = null; viewKey = vKey; }
     if (!vport) vport = { a: 0, b: 1 };
-    vport.a = clamp(vport.a, 0, 0.985);
-    vport.b = clamp(vport.b, vport.a + 0.02, 1);
     const spanFull = Math.max(fullT1 - fullT0, 1);
     const barSpace = spanFull / Math.max(bars.length, 1);
+    const minWin = Math.max(0.002, 2.2 * barSpace / spanFull);
     const visTol = Math.max(sec || 0, barSpace) * 0.75;
     t0 = fullT0 + vport.a * spanFull;
     t1 = fullT0 + vport.b * spanFull;
@@ -763,7 +762,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     lo -= spanP * 0.09; hi += spanP * 0.09;
     const X = t => PADL + (t - t0) / (t1 - t0) * (plotW - PADL);
     const Y = p => plotH - (p - lo) / (hi - lo) * plotH;
-    geom = { X, Y, t0, t1, lo, hi, plotW, plotH, w, h, name, ev, bars, sec };
+    geom = { X, Y, t0, t1, lo, hi, plotW, plotH, w, h, name, ev, bars, sec, fullSpan: spanFull, minWin: minWin };
     g.clearRect(0, 0, w, h);
     /* grid + axis labels */
     g.font = '10px ui-monospace,SFMono-Regular,Consolas,monospace';
@@ -1081,11 +1080,11 @@ body.dk-full a[href="smartslip.html"]{display:none}
       const w0 = vport.b - vport.a;
       const frac = clamp((px - PADL) / Math.max(geom.plotW - PADL, 1), 0, 1);
       const anchor = vport.a + frac * w0;
-      const nw = clamp(w0 * factor, 0.02, 1);
+      const nw = clamp(w0 * factor, geom.minWin || 0.002, 7);
       let na = anchor - frac * nw, nb = na + nw;
-      if (na < 0) { na = 0; nb = nw; }
-      if (nb > 1) { nb = 1; na = 1 - nw; }
-      vport.a = clamp(na, 0, 0.985); vport.b = clamp(nb, vport.a + 0.02, 1);
+      if (na < -3) { na = -3; nb = na + nw; }
+      if (nb > 4) { nb = 4; na = nb - nw; }
+      vport.a = clamp(na, -3, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), 4);
       scheduleDraw();
     }
     wrap.addEventListener('pointerdown', function (e) {
@@ -1116,11 +1115,11 @@ body.dk-full a[href="smartslip.html"]{display:none}
         const frac = clamp((px - PADL) / Math.max(geom.plotW - PADL, 1), 0, 1);
         const anchor = pinch.a + frac * w0;
         const factor = clamp(pinch.d / d, 0.2, 5);
-        const nw = clamp(w0 * factor, 0.02, 1);
+        const nw = clamp(w0 * factor, geom.minWin || 0.002, 7);
         let na = anchor - frac * nw, nb = na + nw;
-        if (na < 0) { na = 0; nb = nw; }
-        if (nb > 1) { nb = 1; na = 1 - nw; }
-        vport.a = clamp(na, 0, 0.985); vport.b = clamp(nb, vport.a + 0.02, 1);
+        if (na < -3) { na = -3; nb = na + nw; }
+        if (nb > 4) { nb = 4; na = nb - nw; }
+        vport.a = clamp(na, -3, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), 4);
         scheduleDraw();
         return;
       }
@@ -1130,8 +1129,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
         const rect = wrap.getBoundingClientRect();
         const w0 = pan.b - pan.a;
         const dNorm = -dx / Math.max(rect.width - AXIS_W, 1) * w0;
-        vport.a = clamp(pan.a + dNorm, 0, 0.985);
-        vport.b = clamp(vport.a + Math.max(w0, 0.02), vport.a + 0.02, 1);
+        vport.a = clamp(pan.a + dNorm, -3, 0.98);
+        vport.b = vport.a + Math.max(w0, 0.02);
         scheduleDraw();
       }
     });
