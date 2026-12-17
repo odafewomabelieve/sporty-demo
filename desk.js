@@ -77,6 +77,7 @@
   let matchCache = {};                     // event id -> /api/match payload
   let matchLoading = null;                 // id currently fetching
   let cross = null;                        // {x, y} css px inside price canvas
+  let view = null, viewKey = '', dragMoved = false;   // pan/zoom viewport
   let tool = 'cross';                      // cross | ray
   let pending = null;                      // first click of a ray
   let countdownTimer = null, redrawQueued = false;
@@ -237,7 +238,7 @@
 .dk-toolchip.on{color:var(--gold);border-color:rgba(240,169,46,.65);background:rgba(240,169,46,.1)}
 .dk-main{display:flex;min-height:480px;min-height:clamp(480px,calc(100svh - 380px),1600px)}
 .dk-chartcol{flex:1;min-width:0;display:flex;flex-direction:column}
-.dk-cwrap{position:relative;flex:1;background:radial-gradient(1000px 320px at 50% -10%,rgba(0,229,113,.07),transparent 70%),#070b10}
+.dk-cwrap{touch-action:none;cursor:grab;position:relative;flex:1;background:radial-gradient(1000px 320px at 50% -10%,rgba(0,229,113,.07),transparent 70%),#070b10}
 .dk-cwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .dk-legend{position:absolute;top:10px;left:12px;z-index:3;display:flex;gap:14px;align-items:center;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:#cfd9e2;pointer-events:none;flex-wrap:wrap}
 .dk-legend b{color:#fff;font-weight:800}
@@ -741,8 +742,22 @@ body.dk-full a[href="smartslip.html"]{display:none}
     let t0 = times[0], t1 = times[times.length - 1];
     const spanT = Math.max(t1 - t0, tf === '1H' ? 1800 : 600);
     t0 -= spanT * 0.03; t1 += spanT * 0.05;
+    /* pan + zoom viewport (TradingView style) */
+    const fullT0 = t0, fullT1 = t1;
+    const vKey = tf + '|' + String(ev.id) + '|' + name;
+    if (viewKey !== vKey) { view = null; viewKey = vKey; }
+    if (!view) view = { a: 0, b: 1 };
+    view.a = clamp(view.a, 0, 0.985);
+    view.b = clamp(view.b, view.a + 0.02, 1);
+    const spanFull = Math.max(fullT1 - fullT0, 1);
+    const barSpace = spanFull / Math.max(bars.length, 1);
+    const visTol = Math.max(sec || 0, barSpace) * 0.75;
+    t0 = fullT0 + view.a * spanFull;
+    t1 = fullT0 + view.b * spanFull;
+    const vis = bars.filter(function (b) { return b.t >= t0 - visTol && b.t <= t1 + visTol; });
+    const vsrc = vis.length ? vis : bars;
     let lo = Infinity, hi = -Infinity;
-    for (const b of bars) { lo = Math.min(lo, b.l); hi = Math.max(hi, b.h); }
+    for (const b of vsrc) { lo = Math.min(lo, b.l); hi = Math.max(hi, b.h); }
     if (fairOn && ev.fair && ev.fair[name]) { lo = Math.min(lo, ev.fair[name]); hi = Math.max(hi, ev.fair[name]); }
     const spanP = Math.max(hi - lo, 0.03);
     lo -= spanP * 0.09; hi += spanP * 0.09;
@@ -776,9 +791,9 @@ body.dk-full a[href="smartslip.html"]{display:none}
       grad.addColorStop(0, T('fill0'));
       grad.addColorStop(1, T('fill1'));
       g.beginPath();
-      g.moveTo(X(bars[0].t), Y(bars[0].c));
-      for (const b of bars) g.lineTo(X(b.t), Y(b.c));
-      g.lineTo(X(bars[bars.length - 1].t), plotH); g.lineTo(X(bars[0].t), plotH); g.closePath();
+      g.moveTo(X(vsrc[0].t), Y(vsrc[0].c));
+      for (const b of vsrc) g.lineTo(X(b.t), Y(b.c));
+      g.lineTo(X(vsrc[vsrc.length - 1].t), plotH); g.lineTo(X(vsrc[0].t), plotH); g.closePath();
       g.fillStyle = grad; g.fill();
     }
     /* EMA overlays */
@@ -809,10 +824,10 @@ body.dk-full a[href="smartslip.html"]{display:none}
     }
     /* candles or line */
     if (ctype === 'candle' && sec) {
-      const slot = plotW / bars.length;
+      const slot = plotW / Math.max(vsrc.length, 1);
       const bw = clamp(slot * 0.62, 2, 18);
-      for (let i = 0; i < bars.length; i++) {
-        const b = bars[i], x = X(b.t);
+      for (let i = 0; i < vsrc.length; i++) {
+        const b = vsrc[i], x = X(b.t);
         const up = b.c >= b.o;
         g.strokeStyle = up ? T('up') : T('down');
         g.fillStyle = up ? T('up') : T('down');
@@ -823,8 +838,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
         g.fillRect(x - bw / 2, top, bw, bh);
       }
     } else {
-      g.beginPath(); g.moveTo(X(bars[0].t), Y(bars[0].c));
-      for (const b of bars) g.lineTo(X(b.t), Y(b.c));
+      g.beginPath(); g.moveTo(X(vsrc[0].t), Y(vsrc[0].c));
+      for (const b of vsrc) g.lineTo(X(b.t), Y(b.c));
       g.strokeStyle = T('line'); g.lineWidth = 1.8;
       g.shadowColor = T('lineGlow'); g.shadowBlur = 7;
       g.stroke(); g.shadowBlur = 0;
@@ -872,11 +887,14 @@ body.dk-full a[href="smartslip.html"]{display:none}
       g.fillText('need two snapshots for momentum', plotW / 2, mid - 12);
       return;
     }
+    const tolM = Math.max(geom.sec || 0, (geom.t1 - geom.t0) / Math.max(bars.length, 1)) * 0.75;
+    const visM = bars.filter(function (b) { return b.t >= geom.t0 - tolM && b.t <= geom.t1 + tolM; });
+    const vsrcM = visM.length ? visM : bars;
     const ds = [];
-    for (let i = 1; i < bars.length; i++) ds.push({ t: bars[i].t, d: bars[i].c - bars[i - 1].c });
+    for (let i = 1; i < vsrcM.length; i++) ds.push({ t: vsrcM[i].t, d: vsrcM[i].c - vsrcM[i - 1].c });
     let maxD = 0.004;
     for (const x of ds) maxD = Math.max(maxD, Math.abs(x.d));
-    const slot = plotW / ds.length;
+    const slot = plotW / Math.max(ds.length, 1);
     const bw = clamp(slot * 0.62, 2, 14);
     const amp = mid - 14;
     for (const x of ds) {
@@ -1037,6 +1055,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
         wrap.addEventListener('touchmove', onTouch, { passive: true });
         wrap.addEventListener('touchend', onLeave);
         wrap.addEventListener('click', onClickChart);
+        wirePanZoom();
         requestAnimationFrame(drawMain);
       }
       startCountdown();
@@ -1044,6 +1063,100 @@ body.dk-full a[href="smartslip.html"]{display:none}
     } else if (view === 'screener' || view === 'watch') {
       scheduleSparks();
     }
+  }
+  function wirePanZoom() {
+    const wrap = document.querySelector('[data-dk="wrap"]');
+    if (!wrap || wrap.dataset.pz) return;
+    wrap.dataset.pz = '1';
+    wrap.style.touchAction = 'none';
+    const ptrs = new Map();
+    let pan = null, pinch = null;
+    function scheduleDraw() {
+      if (rafPend) return;
+      rafPend = true;
+      requestAnimationFrame(function () { rafPend = false; drawMain(); });
+    }
+    function zoomAt(px, factor) {
+      if (!geom || !view) return;
+      const w0 = view.b - view.a;
+      const frac = clamp((px - PADL) / Math.max(geom.plotW - PADL, 1), 0, 1);
+      const anchor = view.a + frac * w0;
+      const nw = clamp(w0 * factor, 0.02, 1);
+      let na = anchor - frac * nw, nb = na + nw;
+      if (na < 0) { na = 0; nb = nw; }
+      if (nb > 1) { nb = 1; na = 1 - nw; }
+      view.a = clamp(na, 0, 0.985); view.b = clamp(nb, view.a + 0.02, 1);
+      scheduleDraw();
+    }
+    wrap.addEventListener('pointerdown', function (e) {
+      if (!geom || !view) return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 1) {
+        pan = { x: e.clientX, a: view.a, b: view.b };
+        dragMoved = false;
+        wrap.style.cursor = 'grabbing';
+        try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+      } else if (ptrs.size === 2) {
+        const ps = [];
+        ptrs.forEach(function (p) { ps.push(p.x); });
+        pinch = { d: Math.abs(ps[0] - ps[1]) || 1, a: view.a, b: view.b };
+        pan = null;
+      }
+    });
+    wrap.addEventListener('pointermove', function (e) {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 2 && pinch && geom) {
+        const ps = [];
+        ptrs.forEach(function (p) { ps.push(p.x); });
+        const d = Math.abs(ps[0] - ps[1]) || 1;
+        const rect = wrap.getBoundingClientRect();
+        const px = (ps[0] + ps[1]) / 2 - rect.left;
+        const w0 = pinch.b - pinch.a;
+        const frac = clamp((px - PADL) / Math.max(geom.plotW - PADL, 1), 0, 1);
+        const anchor = pinch.a + frac * w0;
+        const factor = clamp(pinch.d / d, 0.2, 5);
+        const nw = clamp(w0 * factor, 0.02, 1);
+        let na = anchor - frac * nw, nb = na + nw;
+        if (na < 0) { na = 0; nb = nw; }
+        if (nb > 1) { nb = 1; na = 1 - nw; }
+        view.a = clamp(na, 0, 0.985); view.b = clamp(nb, view.a + 0.02, 1);
+        scheduleDraw();
+        return;
+      }
+      if (pan && geom && view) {
+        const dx = e.clientX - pan.x;
+        if (Math.abs(dx) > 3) dragMoved = true;
+        const rect = wrap.getBoundingClientRect();
+        const w0 = pan.b - pan.a;
+        const dNorm = -dx / Math.max(rect.width - AXIS_W, 1) * w0;
+        view.a = clamp(pan.a + dNorm, 0, 0.985);
+        view.b = clamp(view.a + Math.max(w0, 0.02), view.a + 0.02, 1);
+        scheduleDraw();
+      }
+    });
+    function endPtr(e) {
+      ptrs.delete(e.pointerId);
+      if (ptrs.size < 2) pinch = null;
+      if (ptrs.size === 0) {
+        pan = null;
+        wrap.style.cursor = 'grab';
+        setTimeout(function () { dragMoved = false; }, 60);
+      } else if (ptrs.size === 1) {
+        const p = [];
+        ptrs.forEach(function (q) { p.push(q); });
+        pan = { x: p[0].x, a: view.a, b: view.b };
+      }
+    }
+    wrap.addEventListener('pointerup', endPtr);
+    wrap.addEventListener('pointercancel', endPtr);
+    wrap.addEventListener('wheel', function (e) {
+      if (!geom) return;
+      e.preventDefault();
+      const rect = wrap.getBoundingClientRect();
+      zoomAt(e.clientX - rect.left, e.deltaY > 0 ? 1.12 : 1 / 1.12);
+    }, { passive: false });
+    wrap.addEventListener('dblclick', function () { view = null; scheduleDraw(); });
   }
   function posOf(e) {
     const wrap = document.querySelector('[data-dk="wrap"]');
@@ -1066,6 +1179,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
   function onTouch(e) { onPoint(e); }
   function onLeave() { if (!cross) return; cross = null; drawOverlay(); }
   function onClickChart() {
+    if (dragMoved) return;
     if (tool !== 'ray' || !cross || !geom || !sel) return;
     const d = pxToData(cross);
     if (!d) return;
