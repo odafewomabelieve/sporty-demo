@@ -77,7 +77,7 @@
   let matchCache = {};                     // event id -> /api/match payload
   let matchLoading = null;                 // id currently fetching
   let cross = null;                        // {x, y} css px inside price canvas
-  let view = null, viewKey = '', dragMoved = false;   // pan/zoom viewport
+  let vport = null, viewKey = '', dragMoved = false;   // pan/zoom viewport
   let tool = 'cross';                      // cross | ray
   let pending = null;                      // first click of a ray
   let countdownTimer = null, redrawQueued = false;
@@ -745,15 +745,15 @@ body.dk-full a[href="smartslip.html"]{display:none}
     /* pan + zoom viewport (TradingView style) */
     const fullT0 = t0, fullT1 = t1;
     const vKey = tf + '|' + String(ev.id) + '|' + name;
-    if (viewKey !== vKey) { view = null; viewKey = vKey; }
-    if (!view) view = { a: 0, b: 1 };
-    view.a = clamp(view.a, 0, 0.985);
-    view.b = clamp(view.b, view.a + 0.02, 1);
+    if (viewKey !== vKey) { vport = null; viewKey = vKey; }
+    if (!vport) vport = { a: 0, b: 1 };
+    vport.a = clamp(vport.a, 0, 0.985);
+    vport.b = clamp(vport.b, vport.a + 0.02, 1);
     const spanFull = Math.max(fullT1 - fullT0, 1);
     const barSpace = spanFull / Math.max(bars.length, 1);
     const visTol = Math.max(sec || 0, barSpace) * 0.75;
-    t0 = fullT0 + view.a * spanFull;
-    t1 = fullT0 + view.b * spanFull;
+    t0 = fullT0 + vport.a * spanFull;
+    t1 = fullT0 + vport.b * spanFull;
     const vis = bars.filter(function (b) { return b.t >= t0 - visTol && b.t <= t1 + visTol; });
     const vsrc = vis.length ? vis : bars;
     let lo = Infinity, hi = -Infinity;
@@ -1077,29 +1077,29 @@ body.dk-full a[href="smartslip.html"]{display:none}
       requestAnimationFrame(function () { rafPend = false; drawMain(); });
     }
     function zoomAt(px, factor) {
-      if (!geom || !view) return;
-      const w0 = view.b - view.a;
+      if (!geom || !vport) return;
+      const w0 = vport.b - vport.a;
       const frac = clamp((px - PADL) / Math.max(geom.plotW - PADL, 1), 0, 1);
-      const anchor = view.a + frac * w0;
+      const anchor = vport.a + frac * w0;
       const nw = clamp(w0 * factor, 0.02, 1);
       let na = anchor - frac * nw, nb = na + nw;
       if (na < 0) { na = 0; nb = nw; }
       if (nb > 1) { nb = 1; na = 1 - nw; }
-      view.a = clamp(na, 0, 0.985); view.b = clamp(nb, view.a + 0.02, 1);
+      vport.a = clamp(na, 0, 0.985); vport.b = clamp(nb, vport.a + 0.02, 1);
       scheduleDraw();
     }
     wrap.addEventListener('pointerdown', function (e) {
-      if (!geom || !view) return;
+      if (!geom || !vport) return;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 1) {
-        pan = { x: e.clientX, a: view.a, b: view.b };
+        pan = { x: e.clientX, a: vport.a, b: vport.b };
         dragMoved = false;
         wrap.style.cursor = 'grabbing';
         try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
       } else if (ptrs.size === 2) {
         const ps = [];
         ptrs.forEach(function (p) { ps.push(p.x); });
-        pinch = { d: Math.abs(ps[0] - ps[1]) || 1, a: view.a, b: view.b };
+        pinch = { d: Math.abs(ps[0] - ps[1]) || 1, a: vport.a, b: vport.b };
         pan = null;
       }
     });
@@ -1120,7 +1120,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
         let na = anchor - frac * nw, nb = na + nw;
         if (na < 0) { na = 0; nb = nw; }
         if (nb > 1) { nb = 1; na = 1 - nw; }
-        view.a = clamp(na, 0, 0.985); view.b = clamp(nb, view.a + 0.02, 1);
+        vport.a = clamp(na, 0, 0.985); vport.b = clamp(nb, vport.a + 0.02, 1);
         scheduleDraw();
         return;
       }
@@ -1130,8 +1130,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
         const rect = wrap.getBoundingClientRect();
         const w0 = pan.b - pan.a;
         const dNorm = -dx / Math.max(rect.width - AXIS_W, 1) * w0;
-        view.a = clamp(pan.a + dNorm, 0, 0.985);
-        view.b = clamp(view.a + Math.max(w0, 0.02), view.a + 0.02, 1);
+        vport.a = clamp(pan.a + dNorm, 0, 0.985);
+        vport.b = clamp(vport.a + Math.max(w0, 0.02), vport.a + 0.02, 1);
         scheduleDraw();
       }
     });
@@ -1145,7 +1145,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       } else if (ptrs.size === 1) {
         const p = [];
         ptrs.forEach(function (q) { p.push(q); });
-        pan = { x: p[0].x, a: view.a, b: view.b };
+        pan = { x: p[0].x, a: vport.a, b: vport.b };
       }
     }
     wrap.addEventListener('pointerup', endPtr);
@@ -1156,7 +1156,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       const rect = wrap.getBoundingClientRect();
       zoomAt(e.clientX - rect.left, e.deltaY > 0 ? 1.12 : 1 / 1.12);
     }, { passive: false });
-    wrap.addEventListener('dblclick', function () { view = null; scheduleDraw(); });
+    wrap.addEventListener('dblclick', function () { vport = null; scheduleDraw(); });
   }
   function posOf(e) {
     const wrap = document.querySelector('[data-dk="wrap"]');
