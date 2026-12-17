@@ -8,6 +8,8 @@
   let feed = null;
   let loading = false;
   let lastLoadedAt = 0;
+  let leagueFilter = 'all';
+  try { leagueFilter = localStorage.getItem('basket_league') || 'all'; } catch (e) {}
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
@@ -31,7 +33,7 @@
     loading = true;
     var base = (typeof API_BASE === 'string') ? API_BASE : '';
     return fetch(base + '/nba.json?t=' + Date.now())
-      .then(r => { if (!r.ok) throw new Error('NBA feed not ready'); return r.json(); })
+      .then(r => { if (!r.ok) throw new Error('Basketball feed not ready'); return r.json(); })
       .then(j => { feed = j; lastLoadedAt = Date.now(); if (isActive()) renderNba(); })
       .catch(e => { feed = { error: e.message || 'NBA feed unavailable' }; if (isActive()) renderNba(); })
       .finally(() => { loading = false; });
@@ -59,7 +61,7 @@
       '<div class="footnote">No eligible pick yet: prices or the model snapshot are still coming in. '
       + 'Nothing is invented to fill the card.</div>';
     return `<article class="card" data-nba-card="${esc(g.id)}">
-      <div class="card-top small"><span class="badge mono">NBA</span>
+      <div class="card-top small"><span class="badge mono">${esc(g.league || 'Basketball')}</span>
       <span class="muted mono">${esc(when(ko))}</span></div>
       <div class="teams"><div class="team">${esc(g.home_team)}</div>
       <span class="vs">${started ? 'LIVE/FINAL' : 'VS'}</span>
@@ -75,40 +77,51 @@
     const rows = (feed.results || []);
     if (!rows.length) return '<div class="footnote">No settled NBA games graded yet. Results land here '
       + 'after each game finishes; nothing stays pending.</div>';
-    return rows.map(r => `<div class="season-team"><b>${esc(r.home)} ${r.home_pts} — ${r.away_pts} ${esc(r.away)}</b>
+    return rows.map(r => `<div class="season-team"><b>${esc(r.league ? r.league + ' · ' : '')}${esc(r.home)} ${r.home_pts} — ${r.away_pts} ${esc(r.away)}</b>
       <span class="small muted"> · ${esc(r.date)}</span><br>
       ${(r.picks || []).map(p => `<span class="small ${p.outcome === 'win' ? 'gold' : 'muted'}">${esc(famLabel(p.family))}: ${esc(p.selection)} → ${esc(p.outcome || 'graded')}</span>`).join(' · ') || '<span class="small muted">no saved picks</span>'}
       </div>`).join('');
   }
 
+  function leagueChips() {
+    if (!feed || feed.error) return '';
+    const names = (feed.leagues || []).slice();
+    (feed.games || []).forEach(g => { if (g.league && names.indexOf(g.league) === -1) names.push(g.league); });
+    if (!names.length) return '';
+    const chip = (id, label) => `<button class="btn secondary" style="padding:4px 10px;margin:0 6px 6px 0;font-size:12px;${leagueFilter === id ? 'border-color:#f0a92e;color:#f0a92e' : ''}" data-league="${esc(id)}">${esc(label)}</button>`;
+    return `<div style="margin:2px 0 10px">${chip('all', 'All leagues')}${names.map(n => chip(n, n)).join('')}</div>`;
+  }
+
   function nbaBoard() {
-    const games = feed && !feed.error ? (feed.games || []) : [];
-    const head = `<div class="section"><div><h1>NBA <span class="green">Board</span></h1>
-      <p class="small muted">Basketball forecasts on the same discipline as football: best five options per game,
+    const all = feed && !feed.error ? (feed.games || []) : [];
+    const games = leagueFilter === 'all' ? all : all.filter(g => (g.league || 'NBA') === leagueFilter);
+    const head = `<div class="section"><div><h1>Basket <span class="green">Board</span></h1>
+      <p class="small muted">Basketball across NBA, EuroLeague, NCAAB and NBL: best five options per game,
       graded when the final buzzer sounds.</p></div>
-      <span class="small mono muted">${games.length} games</span></div>`;
+      <span class="small mono muted">${games.length}${leagueFilter === 'all' ? '' : ' of ' + all.length} games</span></div>`
+      + leagueChips();
     if (!feed) {
       return head + '<div class="card notice">Loading the NBA feed…</div>';
     }
     if (feed.error) {
-      return head + `<div class="card notice"><strong>NBA feed unavailable</strong><p class="small muted">${esc(feed.error)}. The collector writes it automatically; check back shortly.</p></div>`;
+      return head + `<div class="card notice"><strong>Basketball feed unavailable</strong><p class="small muted">${esc(feed.error)}. The collector writes it automatically; check back shortly.</p></div>`;
     }
     const updated = feed.updated_at ? new Date(feed.updated_at * 1000)
       .toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : null;
     return head
-      + `<div class="banner"><strong>NBA forecasts</strong> · ${esc(feed.odds && feed.odds.credits_note || '')}
+      + `<div class="banner"><strong>Basketball forecasts</strong> · ${esc(feed.odds && feed.odds.credits_note || '')}
          <br><span class="small">Feed updated: ${esc(updated || '—')} · ${games.length} game(s) inside the 48-hour window; games leave the feed 2.5 hours after tip-off, same rule as football.</span></div>`
       + (games.length ? `<div class="grid">${games.map(gameCard).join('')}</div>`
-        : '<div class="card notice">No NBA games in the window right now. The collector fetches the next slate automatically.</div>')
+        : '<div class="card notice">No basketball games in the window right now. The collector fetches the next slate automatically.</div>')
       + `<div class="section"><div><h2 class="small">Settled <span class="green">results</span></h2></div></div>
          <div class="card">${resultsRows()}</div>
          <div class="footer">${esc(feed.model_note || '')}</div>`;
   }
 
-  function renderNba() {
+  function renderNba(force) {
     const app = document.querySelector('#app');
     if (!app || !isActive()) return;
-    if (app.dataset.nbaView === '1' && app.querySelector('[data-nba-card], [data-nba-empty]')) return;
+    if (!force && app.dataset.nbaView === '1' && app.querySelector('[data-nba-card], [data-nba-empty]')) return;
     app.dataset.nbaView = '1';
     window.scrollTo(0, 0);
     const html = nbaBoard();
@@ -127,7 +140,7 @@
     btn.setAttribute('data-action', 'tab');
     btn.setAttribute('data-value', NBA_TAB);
     if (isActive()) btn.setAttribute('aria-current', 'page');
-    btn.textContent = 'NBA';
+    btn.textContent = 'Basket';
     if (boardBtn && boardBtn.nextSibling) nav.insertBefore(btn, boardBtn.nextSibling);
     else nav.appendChild(btn);
   }
@@ -146,6 +159,13 @@
 
   // clicks: app.js's own delegation handles data-action="tab"; we load the feed then take over
   document.addEventListener('click', (ev) => {
+    const chipEl = ev.target.closest('[data-league]');
+    if (chipEl) {
+      leagueFilter = chipEl.getAttribute('data-league');
+      try { localStorage.setItem('basket_league', leagueFilter); } catch (e) {}
+      if (isActive()) renderNba(true);
+      return;
+    }
     const btn = ev.target.closest('[data-action="tab"][data-value="' + NBA_TAB + '"]');
     if (btn) { loadNba(); setTimeout(() => { if (isActive()) renderNba(); }, 0); return; }
     const share = ev.target.closest('[data-nba-share]');
@@ -161,7 +181,7 @@
     x.fillStyle = '#101828'; x.fillRect(0, 0, 1080, 1080);
     x.fillStyle = '#1a2334'; x.fillRect(60, 60, 960, 720);
     x.fillStyle = '#f5c542'; x.font = 'bold 34px system-ui, sans-serif';
-    x.fillText('SPORTY ANALYTICS · NBA', 100, 150);
+    x.fillText('SPORTY ANALYTICS · ' + (g.league || 'Basketball'), 100, 150);
     x.fillStyle = '#ffffff'; x.font = 'bold 44px system-ui, sans-serif';
     x.fillText(g.home_team + ' vs ' + g.away_team, 100, 230, 880);
     x.font = '24px system-ui, sans-serif'; x.fillStyle = '#9fb0d0';
