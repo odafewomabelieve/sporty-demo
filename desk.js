@@ -69,7 +69,7 @@
   let sel = ui0.sel || null;               // selected event id
   let tf = ui0.tf || '4H';                 // 1H | 4H | 1D | 3D | ALL
   let ctype = ui0.ctype || 'candle';       // line | candle | area
-  let emaOn = ui0.emaOn !== false, fairOn = ui0.fairOn !== false, momOn = ui0.momOn !== false, valOn = ui0.valOn !== false;
+  let emaOn = ui0.emaOn !== false, fairOn = ui0.fairOn !== false, momOn = ui0.momOn !== false, valOn = ui0.valOn !== false, bandOn = ui0.bandOn !== false;
   let replay = { on: false, i: 0, playing: false, timer: null, speed: 1 };
   let trackOn = ui0.trackOn === true;
   let drawerOn = !!ui0.drawerOn;
@@ -97,7 +97,7 @@
       fill0: 'rgba(0,229,113,.22)', fill1: 'rgba(0,229,113,0)', fillUp: 'rgba(0,229,113,.10)', fillDown: 'rgba(248,113,113,.10)',
       emaFast: 'rgba(0,229,113,.85)', emaSlow: 'rgba(240,169,46,.8)',
       fair: 'rgba(240,169,46,.9)', fairTagBg: 'rgba(240,169,46,.95)', fairTagText: '#140f04',
-      ray: 'rgba(240,169,46,.85)', gold: '#f0a92e', zoneUp: '#ff5fa2', zoneDn: '#00e5b0', hline: '#b48cff',
+      ray: 'rgba(240,169,46,.85)', gold: '#f0a92e', zoneUp: '#ff5fa2', zoneDn: '#00e5b0', hline: '#b48cff', band: 'rgba(96,146,255,.15)', bandEdge: '#7da2ff',
       lastBg: '#00e571', lastDownBg: '#f87171', lastText: '#04120a',
       cross: 'rgba(154,167,180,.45)', tagBg: '#182430', tagBg2: '#1d2530', tagText: '#e8eef3',
       momUp: 'rgba(0,229,113,.8)', momDown: 'rgba(248,113,113,.8)'
@@ -108,7 +108,7 @@
       fill0: 'rgba(10,158,107,.16)', fill1: 'rgba(10,158,107,0)', fillUp: 'rgba(10,158,107,.10)', fillDown: 'rgba(229,72,77,.10)',
       emaFast: 'rgba(10,158,107,.9)', emaSlow: 'rgba(191,131,10,.85)',
       fair: 'rgba(191,131,10,.9)', fairTagBg: '#f0a92e', fairTagText: '#231a04',
-      ray: 'rgba(191,131,10,.85)', gold: '#c98a12', zoneUp: '#d81b7a', zoneDn: '#009e79', hline: '#7a3ff2',
+      ray: 'rgba(191,131,10,.85)', gold: '#c98a12', zoneUp: '#d81b7a', zoneDn: '#009e79', hline: '#7a3ff2', band: 'rgba(70,110,255,.10)', bandEdge: '#3b66e0',
       lastBg: '#0a9e6b', lastDownBg: '#e5484d', lastText: '#ffffff',
       cross: 'rgba(120,123,134,.5)', tagBg: '#eef1f6', tagBg2: '#e8ebf1', tagText: '#131722',
       momUp: 'rgba(10,158,107,.75)', momDown: 'rgba(229,72,77,.75)'
@@ -118,7 +118,7 @@
   function rootOpen() { return '<div class="dk-root' + (theme === 'light' ? ' light' : '') + '">'; }
 
   function saveUi() {
-    lsSet(LS_UI, { view, sel, tf, ctype, emaOn, fairOn, momOn, valOn, trackOn, drawerOn, sortMode, theme });
+    lsSet(LS_UI, { view, sel, tf, ctype, emaOn, fairOn, momOn, valOn, bandOn, trackOn, drawerOn, sortMode, theme });
   }
   function watchList() { const v = lsGet(LS_WATCH, []); return Array.isArray(v) ? v : []; }
   function watchHas(id) { return watchList().indexOf(String(id)) >= 0; }
@@ -459,7 +459,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2 \u00b7 b36</span>' +
+      '<span class="dk-ver">v2 \u00b7 b37</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
@@ -545,7 +545,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<button class="' + (ctype === 'line' ? 'on' : '') + '" data-desk-action="ctype" data-ct="line">LINE</button>' +
       '<button class="' + (ctype === 'candle' ? 'on' : '') + '" data-desk-action="ctype" data-ct="candle">CANDLES</button>' +
       '<button class="' + (ctype === 'area' ? 'on' : '') + '" data-desk-action="ctype" data-ct="area">AREA</button></span>' +
-      chipBtn('ema', 'EMA', emaOn) + chipBtn('fair', 'FAIR', fairOn) + chipBtn('mom', 'MOMENTUM', momOn) + chipBtn('val', 'VALUE', valOn) +
+      chipBtn('ema', 'EMA', emaOn) + chipBtn('fair', 'FAIR', fairOn) + chipBtn('mom', 'MOMENTUM', momOn) + chipBtn('val', 'VALUE', valOn) + chipBtn('band', 'BAND', bandOn) +
       chipBtn('replay', replay.on ? '\u2b1b EXIT REPLAY' : '\u23f5 REPLAY', replay.on) +
       chipBtn('tool', tool === 'ray' ? '◉ RAY: TAP 2' : '╱ RAY', tool === 'ray', 'data-tool', 'ray') +
       chipBtn('tool', tool === 'zone' ? '▭ ZONE: TAP 2' : '▭ ZONE', tool === 'zone', 'data-tool', 'zone') +
@@ -864,6 +864,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     let lo = Infinity, hi = -Infinity;
     for (const b of vsrc) { lo = Math.min(lo, b.l); hi = Math.max(hi, b.h); }
     if (fairOn && ev.fair && ev.fair[name]) { lo = Math.min(lo, ev.fair[name]); hi = Math.max(hi, ev.fair[name]); }
+    if (bandOn && ev.band && ev.band[name]) { for (const bp of ev.band[name]) { lo = Math.min(lo, bp.lo); hi = Math.max(hi, bp.hi); } }
     let spanP = Math.max(hi - lo, 0.03);
     const dLo = lo, dHi = hi;
     lo -= spanP * 0.09; hi += spanP * 0.09;
@@ -933,6 +934,23 @@ body.dk-full a[href="smartslip.html"]{display:none}
       g.fillStyle = T('fairTagText'); g.textAlign = 'left'; g.textBaseline = 'middle';
       g.font = '800 9.5px ui-monospace,Consolas,monospace';
       g.fillText('FAIR ' + ev.fair[name].toFixed(2), plotW + 4, fy);
+    }
+    /* bookmaker spread band: best-worst bookmaker price shaded around the line */
+    geom.band = null;
+    if (bandOn && ev.band && ev.band[name]) {
+      const bt = bars.length ? bars[bars.length - 1].t : 0;
+      const bp = ev.band[name].filter(function (p) {
+        return (!bt || p.t <= bt + 1) && p.t >= t0 - visTol && p.t <= t1 + visTol;
+      });
+      if (bp.length) {
+        g.beginPath();
+        g.moveTo(X(bp[0].t), Y(bp[0].hi));
+        for (let i = 1; i < bp.length; i++) g.lineTo(X(bp[i].t), Y(bp[i].hi));
+        for (let i = bp.length - 1; i >= 0; i--) g.lineTo(X(bp[i].t), Y(bp[i].lo));
+        g.closePath();
+        g.fillStyle = T('band'); g.fill();
+        geom.band = bp;
+      }
     }
     /* candles or line */
     if (ctype === 'candle' && sec) {
@@ -1167,6 +1185,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       (emaOn && bars.length > 3 ? '<span style="color:' + T('emaFast') + ';font-weight:800;font-size:10px">EMA3 ' + emaAt(3, idx).toFixed(2) + '</span>' +
       '<span style="color:' + T('emaSlow') + ';font-weight:800;font-size:10px">EMA8 ' + emaAt(8, idx).toFixed(2) + '</span>' : '') +
       (!replay.on && geom.valmap && geom.valmap[String(last.t)] != null ? '<span style="color:#ffb020;font-weight:800;font-size:10px">VALUE +' + (geom.valmap[String(last.t)] * 100).toFixed(1) + '% over fair</span>' : '') +
+    (bandOn && geom.band && geom.band.length ? '<span style="color:' + T('bandEdge') + ';font-weight:800;font-size:10px" title="best and worst bookmaker price">BAND ' + geom.band[geom.band.length - 1].hi.toFixed(2) + ' / ' + geom.band[geom.band.length - 1].lo.toFixed(2) + '</span>' : '') +
     (bar ? '<span class="muted" style="font-size:9.5px">' + esc(shortKick(bar.t)) + '</span>' : '');
   }
   function setVbar() {
@@ -1707,6 +1726,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     else if (a === 'fair') { fairOn = !fairOn; }
     else if (a === 'mom') { momOn = !momOn; }
     else if (a === 'val') { valOn = !valOn; }
+    else if (a === 'band') { bandOn = !bandOn; }
     else if (a === 'replay') {
       if (replay.on) { replayStop(); replay.on = false; }
       else { replay.on = true; replay.i = 0; replayStop(); replay.playing = true; replaySchedule(); }
