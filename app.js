@@ -5,6 +5,7 @@ const STATIC_RESEARCH = {"backtest":{"first_test_date":"static demo","last_test_
 var staticRendered = false;
 'use strict';
 const state = {tab:'board', day:'today', league:'all', phase:'all', data:null, error:null, slip:[], stake:1000, openDetails:{}, openHistory:{}, details:{}, detailLoading:{}, research:null, results:null, resultsError:null, resultsFilter:'today', resultsShareNote:'', historyShareNote:'', todayShareNote:'', todayShareDate:null, saveFallback:null, shareId:null, shareNote:''};
+const dkDeepLink=new URLSearchParams(location.search).get('desk')==='v2';if(dkDeepLink)state.tab='desk';
 window.state=state;
 const app=document.querySelector('#app'), nav=document.querySelector('#nav');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -394,6 +395,7 @@ if(new URLSearchParams(location.search).get('match')&&!sharedResultsDate&&!share
 const sharedFixtureDate=new URLSearchParams(location.search).get('fixturesDate');
 if(sharedFixtureDate&&/^\d{4}-\d{2}-\d{2}$/.test(sharedFixtureDate)&&!sharedResultsDate&&!sharedResultsAll){state.tab='board';state.day='date:'+sharedFixtureDate}
 render();refreshData();
+if(dkDeepLink)document.addEventListener('DOMContentLoaded',function(){if(window.loadDesk)window.loadDesk();});
 // Refreshes read local snapshots only; upstream collection is scheduled server-side.
 // Refreshes read the local server only, not the football provider.
 setInterval(()=>{if(document.visibilityState==='visible'&&!state.shareId){refreshData();if(state.tab==='results')loadResults()}},60*1000);
