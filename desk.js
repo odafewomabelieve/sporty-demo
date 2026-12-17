@@ -69,7 +69,7 @@
   let sel = ui0.sel || null;               // selected event id
   let tf = ui0.tf || '4H';                 // 1H | 4H | 1D | 3D | ALL
   let ctype = ui0.ctype || 'candle';       // line | candle | area
-  let emaOn = ui0.emaOn !== false, fairOn = ui0.fairOn !== false, momOn = ui0.momOn !== false;
+  let emaOn = ui0.emaOn !== false, fairOn = ui0.fairOn !== false, momOn = ui0.momOn !== false, valOn = ui0.valOn !== false;
   let drawerOn = !!ui0.drawerOn;
   let sortMode = ui0.sortMode || 'gap';    // gap | move | time
   let pickerOn = false, pickerQ = '', pickerWatchOnly = false;
@@ -116,7 +116,7 @@
   function rootOpen() { return '<div class="dk-root' + (theme === 'light' ? ' light' : '') + '">'; }
 
   function saveUi() {
-    lsSet(LS_UI, { view, sel, tf, ctype, emaOn, fairOn, momOn, drawerOn, sortMode, theme });
+    lsSet(LS_UI, { view, sel, tf, ctype, emaOn, fairOn, momOn, valOn, drawerOn, sortMode, theme });
   }
   function watchList() { const v = lsGet(LS_WATCH, []); return Array.isArray(v) ? v : []; }
   function watchHas(id) { return watchList().indexOf(String(id)) >= 0; }
@@ -456,7 +456,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2 \u00b7 b32</span>' +
+      '<span class="dk-ver">v2 \u00b7 b33</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
@@ -541,7 +541,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<button class="' + (ctype === 'line' ? 'on' : '') + '" data-desk-action="ctype" data-ct="line">LINE</button>' +
       '<button class="' + (ctype === 'candle' ? 'on' : '') + '" data-desk-action="ctype" data-ct="candle">CANDLES</button>' +
       '<button class="' + (ctype === 'area' ? 'on' : '') + '" data-desk-action="ctype" data-ct="area">AREA</button></span>' +
-      chipBtn('ema', 'EMA', emaOn) + chipBtn('fair', 'FAIR', fairOn) + chipBtn('mom', 'MOMENTUM', momOn) +
+      chipBtn('ema', 'EMA', emaOn) + chipBtn('fair', 'FAIR', fairOn) + chipBtn('mom', 'MOMENTUM', momOn) + chipBtn('val', 'VALUE', valOn) +
       chipBtn('tool', tool === 'ray' ? '◉ RAY: TAP 2' : '╱ RAY', tool === 'ray', 'data-tool', 'ray') +
       chipBtn('tool', tool === 'zone' ? '▭ ZONE: TAP 2' : '▭ ZONE', tool === 'zone', 'data-tool', 'zone') +
       chipBtn('tool', tool === 'hline' ? '─ HLINE: TAP PRICE' : '─ HLINE', tool === 'hline', 'data-tool', 'hline') +
@@ -932,6 +932,49 @@ body.dk-full a[href="smartslip.html"]{display:none}
       g.shadowColor = T('lineGlow'); g.shadowBlur = 7;
       g.stroke(); g.shadowBlur = 0;
     }
+    /* value markers: the exact points the model sees value (market paying over fair) */
+    geom.valmap = {};
+    if (valOn && ev.fair && ev.fair[name]) {
+      const fair = ev.fair[name];
+      const peaks = [], opens = [], closes = [];
+      let run = null;
+      const flushRun = function () { if (run) peaks.push({ b: run.peak, gap: run.peakGap }); run = null; };
+      for (let i = 0; i < vsrc.length; i++) {
+        const b = vsrc[i];
+        const above = b.c > fair * 1.03;
+        if (above) {
+          const gp = (b.c - fair) / fair;
+          if (!run) {
+            run = { peak: b, peakGap: gp };
+            if (i === 0 || vsrc[i - 1].c <= fair * 1.03) opens.push(b);
+          }
+          if (gp > run.peakGap) { run.peak = b; run.peakGap = gp; }
+        } else if (run) {
+          closes.push(vsrc[i - 1]); flushRun();
+        }
+      }
+      flushRun();
+      for (const b of opens) {
+        const x = X(b.t), y = Y(b.l);
+        g.beginPath(); g.moveTo(x, y + 9); g.lineTo(x - 4.5, y + 16); g.lineTo(x + 4.5, y + 16); g.closePath();
+        g.fillStyle = T('gold'); g.fill();
+      }
+      for (const b of closes) {
+        const x = X(b.t), y = Y(b.h);
+        g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x - 4.5, y - 16); g.lineTo(x + 4.5, y - 16); g.closePath();
+        g.fillStyle = T('axis'); g.globalAlpha = 0.75; g.fill(); g.globalAlpha = 1;
+      }
+      for (const pk of peaks) {
+        geom.valmap[String(pk.b.t)] = pk.gap;
+        const x = X(pk.b.t), y = Y(pk.b.h);
+        g.beginPath(); g.arc(x, y - 7, 3, 0, Math.PI * 2);
+        g.fillStyle = T('gold'); g.fill();
+        g.font = '800 8.5px ui-monospace,Consolas,monospace';
+        g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+        g.fillText('+' + (pk.gap * 100).toFixed(1) + '%', x, y - 13);
+        g.textAlign = 'left';
+      }
+    }
     /* user rays */
     const drs = drawsGet(String(ev.id));
     g.setLineDash([]);
@@ -1099,7 +1142,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
       (fairV ? '<span class="fairv">FAIR ' + fairV.toFixed(2) + '</span>' : '') +
       (emaOn && bars.length > 3 ? '<span style="color:' + T('emaFast') + ';font-weight:800;font-size:10px">EMA3 ' + emaAt(3, idx).toFixed(2) + '</span>' +
       '<span style="color:' + T('emaSlow') + ';font-weight:800;font-size:10px">EMA8 ' + emaAt(8, idx).toFixed(2) + '</span>' : '') +
-      (bar ? '<span class="muted" style="font-size:9.5px">' + esc(shortKick(bar.t)) + '</span>' : '');
+      (geom.valmap && geom.valmap[String(last.t)] != null ? '<span style="color:#ffb020;font-weight:800;font-size:10px">VALUE +' + (geom.valmap[String(last.t)] * 100).toFixed(1) + '% over fair</span>' : '') +
+    (bar ? '<span class="muted" style="font-size:9.5px">' + esc(shortKick(bar.t)) + '</span>' : '');
   }
   function setVbar() {
     const el = document.querySelector('[data-dk="vbar"]');
@@ -1492,6 +1536,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     else if (a === 'ema') { emaOn = !emaOn; }
     else if (a === 'fair') { fairOn = !fairOn; }
     else if (a === 'mom') { momOn = !momOn; }
+    else if (a === 'val') { valOn = !valOn; }
     else if (a === 'theme') { theme = theme === 'dark' ? 'light' : 'dark'; }
     else if (a === 'drawer') { drawerOn = !drawerOn; }
     else if (a === 'alert') { alertOn = !alertOn; }
