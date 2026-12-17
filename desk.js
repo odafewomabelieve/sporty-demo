@@ -70,6 +70,7 @@
   let tf = ui0.tf || '4H';                 // 1H | 4H | 1D | 3D | ALL
   let ctype = ui0.ctype || 'candle';       // line | candle | area
   let emaOn = ui0.emaOn !== false, fairOn = ui0.fairOn !== false, momOn = ui0.momOn !== false, valOn = ui0.valOn !== false;
+  let replay = { on: false, i: 0, playing: false, timer: null, speed: 1 };
   let drawerOn = !!ui0.drawerOn;
   let sortMode = ui0.sortMode || 'gap';    // gap | move | time
   let pickerOn = false, pickerQ = '', pickerWatchOnly = false;
@@ -456,7 +457,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2 \u00b7 b33</span>' +
+      '<span class="dk-ver">v2 \u00b7 b34</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
@@ -542,6 +543,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<button class="' + (ctype === 'candle' ? 'on' : '') + '" data-desk-action="ctype" data-ct="candle">CANDLES</button>' +
       '<button class="' + (ctype === 'area' ? 'on' : '') + '" data-desk-action="ctype" data-ct="area">AREA</button></span>' +
       chipBtn('ema', 'EMA', emaOn) + chipBtn('fair', 'FAIR', fairOn) + chipBtn('mom', 'MOMENTUM', momOn) + chipBtn('val', 'VALUE', valOn) +
+      chipBtn('replay', replay.on ? '\u2b1b EXIT REPLAY' : '\u23f5 REPLAY', replay.on) +
       chipBtn('tool', tool === 'ray' ? '◉ RAY: TAP 2' : '╱ RAY', tool === 'ray', 'data-tool', 'ray') +
       chipBtn('tool', tool === 'zone' ? '▭ ZONE: TAP 2' : '▭ ZONE', tool === 'zone', 'data-tool', 'zone') +
       chipBtn('tool', tool === 'hline' ? '─ HLINE: TAP PRICE' : '─ HLINE', tool === 'hline', 'data-tool', 'hline') +
@@ -551,9 +553,26 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<span class="lab" style="font-size:9px;font-weight:800;letter-spacing:.14em;color:#77869a;text-transform:uppercase">Series</span>' +
       outNames.map(n => chipBtn('selout', esc(outLabel(ev, n)) + ' ' + price(ev.current[n]), n === active, 'data-out', n)).join('') +
       '</div>';
+    let rbar = '';
+    if (replay.on) {
+      const rSec = tf === '1H' ? 3600 : tf === '4H' ? 14400 : tf === '1D' ? 86400 : 0;
+      const rBarsC = bucketize((ev.series || {})[active] || [], rSec && ctype === 'candle' ? rSec : 0);
+      const rmax = Math.max(rBarsC.length - 1, 0);
+      const rTime = rBarsC.length ? shortKick(rBarsC[Math.min(replay.i, rmax)].t) : '';
+      rbar = '<div class="dk-toolbar" style="border-bottom:0">' +
+        '<span class="dk-seg"><button class="' + (replay.playing ? 'on' : '') + '" data-desk-action="rplay">' + (replay.playing ? '\u23f8 PAUSE' : '\u25b6 PLAY') + '</button>' +
+        '<button data-desk-action="rstep" data-dir="-1">\u23ee</button>' +
+        '<button data-desk-action="rstep" data-dir="1">\u23ed</button></span>' +
+        '<span class="dk-seg">' + [1, 2, 4].map(function (s) {
+          return '<button class="' + (replay.speed === s ? 'on' : '') + '" data-desk-action="rspeed" data-sp="' + s + '">' + s + '\u00d7</button>';
+        }).join('') + '</span>' +
+        '<input type="range" data-desk-action="rslide" min="0" max="' + rmax + '" value="' + Math.min(replay.i, rmax) + '" style="flex:1;min-width:70px;accent-color:#00e571">' +
+        '<span data-dk="rtime" style="color:#ffb020;font-weight:800;font-size:10px;white-space:nowrap">\u25c9 ' + esc(rTime) + '</span>' +
+        '</div>';
+    }
     const momH = momOn ? '<div class="dk-momwrap" style="position:relative;height:64px;border-top:1px solid var(--bd)"><canvas data-dk="mom"></canvas><span style="position:absolute;top:5px;left:12px;font-size:9px;font-weight:800;letter-spacing:.14em;color:#77869a;text-transform:uppercase">Momentum · per candle change</span></div>' : '';
     const chartcol =
-      '<div class="dk-chartcol">' + chips +
+      '<div class="dk-chartcol">' + chips + rbar +
       '<div class="dk-cwrap" data-dk="wrap">' +
       '<div class="dk-legend" data-dk="legend"></div>' +
       '<span class="dk-tipline" data-dk="tip"></span>' +
@@ -820,7 +839,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
     const { g, w, h } = fit(cv, wrap);
     const plotW = w - AXIS_W, plotH = h - AXIS_H;
     const sec = tf === '1H' ? 3600 : tf === '4H' ? 14400 : tf === '1D' ? 86400 : 0;
-    const bars = bucketize(pts, sec && ctype === 'candle' ? sec : 0);
+    let bars = bucketize(pts, sec && ctype === 'candle' ? sec : 0);
+    if (replay.on) bars = bars.slice(0, Math.min(replay.i + 1, bars.length));
     const times = bars.map(b => b.t);
     let t0 = times[0], t1 = times[times.length - 1];
     const spanT = Math.max(t1 - t0, tf === '1H' ? 1800 : 600);
@@ -852,6 +872,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     const X = t => PADL + (t - t0) / (t1 - t0) * (plotW - PADL);
     const Y = p => plotH - (p - lo) / (hi - lo) * plotH;
     geom = { X, Y, t0, t1, lo, hi, plotW, plotH, w, h, name, ev, bars, sec, fullSpan: spanFull, minWin: minWin, dLo: dLo, dHi: dHi, spanBase: spanP / vEff, cPb: cP, vEffNow: vEff };
+    if (replay.on) geom.replayT = bars[bars.length - 1].t;
     g.clearRect(0, 0, w, h);
     /* grid + axis labels */
     g.font = '10px ui-monospace,SFMono-Regular,Consolas,monospace';
@@ -897,7 +918,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
       drawEma(8, T('emaSlow'));
     }
     /* fair price line */
-    if (fairOn && ev.fair && ev.fair[name]) {
+    if (fairOn && !replay.on && ev.fair && ev.fair[name]) {
       const fy = Y(ev.fair[name]);
       g.save();
       g.setLineDash([5, 4]);
@@ -934,7 +955,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     }
     /* value markers: the exact points the model sees value (market paying over fair) */
     geom.valmap = {};
-    if (valOn && ev.fair && ev.fair[name]) {
+    if (valOn && !replay.on && ev.fair && ev.fair[name]) {
       const fair = ev.fair[name];
       const peaks = [], opens = [], closes = [];
       let run = null;
@@ -1139,10 +1160,10 @@ body.dk-full a[href="smartslip.html"]{display:none}
       ' L <span class="down">' + last.l.toFixed(2) + '</span>' +
       ' C <b class="' + (up ? 'up' : 'down') + '">' + last.c.toFixed(2) + '</b></span>' +
       (dPct != null ? '<span class="' + (up ? 'up' : 'down') + '">' + (up ? '▲ +' : '▼ ') + dPct + '%</span>' : '') +
-      (fairV ? '<span class="fairv">FAIR ' + fairV.toFixed(2) + '</span>' : '') +
+      (fairV && !replay.on ? '<span class="fairv">FAIR ' + fairV.toFixed(2) + '</span>' : '') +
       (emaOn && bars.length > 3 ? '<span style="color:' + T('emaFast') + ';font-weight:800;font-size:10px">EMA3 ' + emaAt(3, idx).toFixed(2) + '</span>' +
       '<span style="color:' + T('emaSlow') + ';font-weight:800;font-size:10px">EMA8 ' + emaAt(8, idx).toFixed(2) + '</span>' : '') +
-      (geom.valmap && geom.valmap[String(last.t)] != null ? '<span style="color:#ffb020;font-weight:800;font-size:10px">VALUE +' + (geom.valmap[String(last.t)] * 100).toFixed(1) + '% over fair</span>' : '') +
+      (!replay.on && geom.valmap && geom.valmap[String(last.t)] != null ? '<span style="color:#ffb020;font-weight:800;font-size:10px">VALUE +' + (geom.valmap[String(last.t)] * 100).toFixed(1) + '% over fair</span>' : '') +
     (bar ? '<span class="muted" style="font-size:9.5px">' + esc(shortKick(bar.t)) + '</span>' : '');
   }
   function setVbar() {
@@ -1508,6 +1529,44 @@ body.dk-full a[href="smartslip.html"]{display:none}
     t._h = setTimeout(() => { t.style.opacity = '0'; }, 2600);
   }
 
+  /* ---------------- replay ---------------- */
+  function replayMax() {
+    const ev = current(); if (!ev) return 0;
+    const outs = Object.keys(ev.current || {});
+    const name = selOut && outs.indexOf(selOut) >= 0 ? selOut : (bestGap(ev) || { name: outs[0] }).name;
+    const sec = tf === '1H' ? 3600 : tf === '4H' ? 14400 : tf === '1D' ? 86400 : 0;
+    const bars = bucketize((ev.series || {})[name] || [], sec && ctype === 'candle' ? sec : 0);
+    return Math.max(bars.length - 1, 0);
+  }
+  function replayStop() {
+    replay.playing = false;
+    if (replay.timer) { clearTimeout(replay.timer); replay.timer = null; }
+  }
+  function replaySchedule() {
+    if (replay.timer) clearTimeout(replay.timer);
+    const iv = replay.speed >= 4 ? 140 : replay.speed >= 2 ? 325 : 650;
+    replay.timer = setTimeout(replayTick, iv);
+  }
+  function replayTick() {
+    if (!replay.on || !replay.playing) return;
+    const mx = replayMax();
+    if (replay.i >= mx) { replay.playing = false; replay.timer = null; updateRbar(); return; }
+    replay.i += 1;
+    replayRender();
+    if (replay.playing) replaySchedule();
+  }
+  function replayRender() {
+    drawMain(); drawMom(); setLegend(); setVbar(); updateRbar();
+  }
+  function updateRbar() {
+    const s = document.querySelector('[data-desk-action="rslide"]');
+    if (s) s.value = String(Math.min(replay.i, parseInt(s.max, 10) || 0));
+    const lb = document.querySelector('[data-dk="rtime"]');
+    if (lb && geom && geom.replayT) lb.textContent = '\u25c9 ' + shortKick(geom.replayT);
+    const pb = document.querySelector('[data-desk-action="rplay"]');
+    if (pb) pb.textContent = replay.playing ? '\u23f8 PAUSE' : '\u25b6 PLAY';
+  }
+
   /* ---------------- wiring ---------------- */
   function select(id) {
     sel = String(id);
@@ -1537,6 +1596,20 @@ body.dk-full a[href="smartslip.html"]{display:none}
     else if (a === 'fair') { fairOn = !fairOn; }
     else if (a === 'mom') { momOn = !momOn; }
     else if (a === 'val') { valOn = !valOn; }
+    else if (a === 'replay') {
+      if (replay.on) { replayStop(); replay.on = false; }
+      else { replay.on = true; replay.i = 0; replayStop(); replay.playing = true; replaySchedule(); }
+    }
+    else if (a === 'rplay') { if (replay.playing) replayStop(); else { replay.playing = true; replaySchedule(); } }
+    else if (a === 'rstep') {
+      replayStop();
+      const dir = t.getAttribute('data-dir') === '-1' ? -1 : 1;
+      replay.i = Math.max(0, Math.min(replayMax(), replay.i + dir));
+    }
+    else if (a === 'rspeed') {
+      replay.speed = parseInt(t.getAttribute('data-sp'), 10) || 1;
+      if (replay.playing) { replayStop(); replay.playing = true; replaySchedule(); }
+    }
     else if (a === 'theme') { theme = theme === 'dark' ? 'light' : 'dark'; }
     else if (a === 'drawer') { drawerOn = !drawerOn; }
     else if (a === 'alert') { alertOn = !alertOn; }
@@ -1571,8 +1644,18 @@ body.dk-full a[href="smartslip.html"]{display:none}
     else handled = false;
     if (handled) { e.preventDefault(); saveUi(); render(); }
   }, true);
+  document.addEventListener('input', function (e) {
+    const t = e.target.closest ? e.target.closest('[data-desk-action="rslide"]') : null;
+    if (!t || !replay.on) return;
+    replay.i = Math.max(0, parseInt(t.value, 10) || 0);
+    replayStop();
+    drawMain(); drawMom(); setLegend(); setVbar(); updateRbar();
+  });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && pickerOn) { closePicker(); }
+    if (e.key === 'Escape') {
+      if (replay.on) { replayStop(); replay.on = false; render(); }
+      if (pickerOn) { closePicker(); }
+    }
   });
   window.addEventListener('resize', function () {
     if (!isActive()) return;
