@@ -20,7 +20,12 @@
   .row { display:flex; gap:8px; margin-bottom:12px; }
   input[type=text] { flex:1; padding:10px 12px; border-radius:10px; border:1px solid #30363d; background:#161b22; color:#e6edf3; font-size:16px; text-transform:uppercase; }
   button { padding:10px 14px; border-radius:10px; border:0; font-weight:600; cursor:pointer; }
-  .go { background:#238636; color:#fff; }
+  .go { background:#238636; color:#fff; position:relative; z-index:0; }
+  .go::before { content:''; position:absolute; inset:-3px; border-radius:inherit; z-index:-1; background:linear-gradient(120deg,#238636,#3fd06c,#238636); background-size:300% 100%; filter:blur(9px); opacity:.75; animation:slipflow 4s linear infinite; }
+  .go::after { content:''; position:absolute; inset:-3px; border-radius:inherit; z-index:-1; padding:1.6px; background:conic-gradient(from var(--slip-a),rgba(255,255,255,0) 0deg 200deg,#eafff4 265deg,#3fd06c 300deg,rgba(63,208,108,0) 330deg); -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); -webkit-mask-composite:xor; mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); mask-composite:exclude; animation:slipring 2.4s linear infinite; }
+  @property --slip-a { syntax:'<angle>'; initial-value:0deg; inherits:false; }
+  @keyframes slipflow { 0% { background-position:0% 0; } 100% { background-position:300% 0; } }
+  @keyframes slipring { to { --slip-a:360deg; } }
   .ghost { background:#21262d; color:#e6edf3; border:1px solid #30363d; }
   .warn { background:#9e6a03; color:#fff; }
   .card { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:12px; margin-bottom:12px; }
