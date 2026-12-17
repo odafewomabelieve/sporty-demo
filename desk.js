@@ -93,7 +93,7 @@
       fill0: 'rgba(0,229,113,.22)', fill1: 'rgba(0,229,113,0)', fillUp: 'rgba(0,229,113,.10)', fillDown: 'rgba(248,113,113,.10)',
       emaFast: 'rgba(0,229,113,.85)', emaSlow: 'rgba(240,169,46,.8)',
       fair: 'rgba(240,169,46,.9)', fairTagBg: 'rgba(240,169,46,.95)', fairTagText: '#140f04',
-      ray: 'rgba(240,169,46,.85)', gold: '#f0a92e',
+      ray: 'rgba(240,169,46,.85)', gold: '#f0a92e', zoneUp: '#ff5fa2', zoneDn: '#00e5b0', hline: '#b48cff',
       lastBg: '#00e571', lastDownBg: '#f87171', lastText: '#04120a',
       cross: 'rgba(154,167,180,.45)', tagBg: '#182430', tagBg2: '#1d2530', tagText: '#e8eef3',
       momUp: 'rgba(0,229,113,.8)', momDown: 'rgba(248,113,113,.8)'
@@ -104,7 +104,7 @@
       fill0: 'rgba(10,158,107,.16)', fill1: 'rgba(10,158,107,0)', fillUp: 'rgba(10,158,107,.10)', fillDown: 'rgba(229,72,77,.10)',
       emaFast: 'rgba(10,158,107,.9)', emaSlow: 'rgba(191,131,10,.85)',
       fair: 'rgba(191,131,10,.9)', fairTagBg: '#f0a92e', fairTagText: '#231a04',
-      ray: 'rgba(191,131,10,.85)', gold: '#c98a12',
+      ray: 'rgba(191,131,10,.85)', gold: '#c98a12', zoneUp: '#d81b7a', zoneDn: '#009e79', hline: '#7a3ff2',
       lastBg: '#0a9e6b', lastDownBg: '#e5484d', lastText: '#ffffff',
       cross: 'rgba(120,123,134,.5)', tagBg: '#eef1f6', tagBg2: '#e8ebf1', tagText: '#131722',
       momUp: 'rgba(10,158,107,.75)', momDown: 'rgba(229,72,77,.75)'
@@ -540,8 +540,10 @@ body.dk-full a[href="smartslip.html"]{display:none}
       '<button class="' + (ctype === 'candle' ? 'on' : '') + '" data-desk-action="ctype" data-ct="candle">CANDLES</button>' +
       '<button class="' + (ctype === 'area' ? 'on' : '') + '" data-desk-action="ctype" data-ct="area">AREA</button></span>' +
       chipBtn('ema', 'EMA', emaOn) + chipBtn('fair', 'FAIR', fairOn) + chipBtn('mom', 'MOMENTUM', momOn) +
-      chipBtn('tool', tool === 'ray' ? '◉ RAY: TAP 2 POINTS' : '╱ RAY', tool === 'ray', 'data-tool', 'ray') +
-      (drawsGet(String(ev.id)).length ? chipBtn('undo', '↶ UNDO', false) : '') +
+      chipBtn('tool', tool === 'ray' ? '◉ RAY: TAP 2' : '╱ RAY', tool === 'ray', 'data-tool', 'ray') +
+      chipBtn('tool', tool === 'zone' ? '▭ ZONE: TAP 2' : '▭ ZONE', tool === 'zone', 'data-tool', 'zone') +
+      chipBtn('tool', tool === 'hline' ? '─ HLINE: TAP PRICE' : '─ HLINE', tool === 'hline', 'data-tool', 'hline') +
+      (drawsGet(String(ev.id)).length ? chipBtn('undo', '↶ UNDO', false) + chipBtn('clear', '🗑 CLEAR', false) : '') +
       '</div>';
     const chips = '<div class="dk-toolbar" style="border-bottom:0;padding-top:8px">' +
       '<span class="lab" style="font-size:9px;font-weight:800;letter-spacing:.14em;color:#77869a;text-transform:uppercase">Series</span>' +
@@ -926,9 +928,37 @@ body.dk-full a[href="smartslip.html"]{display:none}
     const drs = drawsGet(String(ev.id));
     g.setLineDash([]);
     for (const d of drs) {
-      if (!d || !d.a || !d.b) continue;
-      g.beginPath(); g.moveTo(X(d.a.t), Y(d.a.p)); g.lineTo(X(d.b.t), Y(d.b.p));
-      g.strokeStyle = T('ray'); g.lineWidth = 1.4; g.stroke();
+      if (!d) continue;
+      if (d.h != null) {
+        const yh = Y(d.h);
+        g.strokeStyle = T('hline'); g.lineWidth = 1.3;
+        g.setLineDash([6, 4]);
+        g.beginPath(); g.moveTo(PADL, yh); g.lineTo(plotW, yh); g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = T('hline');
+        g.fillRect(plotW, clamp(yh - 8, 0, plotH - 16), AXIS_W, 16);
+        g.fillStyle = '#04070a'; g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.font = '800 10px ui-monospace,Consolas,monospace';
+        g.fillText(d.h.toFixed(2), plotW + 5, clamp(yh, 8, plotH - 8));
+        continue;
+      }
+      if (!d.a || !d.b) continue;
+      if (d.z) {
+        const xa = Math.min(X(d.a.t), X(d.b.t)), xb = Math.max(X(d.a.t), X(d.b.t));
+        const ya = Y(d.a.p), yb = Y(d.b.p);
+        const col = d.b.p >= d.a.p ? T('zoneUp') : T('zoneDn');
+        g.fillStyle = col; g.globalAlpha = 0.16;
+        g.fillRect(xa, Math.min(ya, yb), Math.max(xb - xa, 3), Math.abs(yb - ya));
+        g.globalAlpha = 1;
+        g.strokeStyle = col; g.lineWidth = 1.2;
+        g.strokeRect(xa, Math.min(ya, yb), Math.max(xb - xa, 3), Math.abs(yb - ya));
+        g.fillStyle = col; g.font = '800 9px ui-monospace,Consolas,monospace';
+        g.textAlign = 'left'; g.textBaseline = 'top';
+        g.fillText('ZONE ' + Math.min(d.a.p, d.b.p).toFixed(2) + '\u2013' + Math.max(d.a.p, d.b.p).toFixed(2), xa + 4, Math.min(ya, yb) + 3);
+      } else {
+        g.beginPath(); g.moveTo(X(d.a.t), Y(d.a.p)); g.lineTo(X(d.b.t), Y(d.b.p));
+        g.strokeStyle = T('ray'); g.lineWidth = 1.4; g.stroke();
+      }
     }
     if (pending) {
       g.beginPath(); g.arc(X(pending.t), Y(pending.p), 4, 0, Math.PI * 2);
@@ -1033,6 +1063,13 @@ body.dk-full a[href="smartslip.html"]{display:none}
     g.fillText(pv.toFixed(2), plotW + 5, cy);
     setLegend(best);
   }
+  function emaAt(span, upto) {
+    if (!geom || !geom.bars) return 0;
+    const closes = geom.bars.slice(0, upto == null ? geom.bars.length : upto + 1).map(function (b) { return b.c; });
+    if (closes.length < 2) return closes[0] || 0;
+    const e = ema(closes, span);
+    return e[e.length - 1];
+  }
   function setLegend(bar) {
     const el = document.querySelector('[data-dk="legend"]');
     if (!el || !geom) return;
@@ -1052,6 +1089,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
       ' C <b class="' + (up ? 'up' : 'down') + '">' + last.c.toFixed(2) + '</b></span>' +
       (dPct != null ? '<span class="' + (up ? 'up' : 'down') + '">' + (up ? '▲ +' : '▼ ') + dPct + '%</span>' : '') +
       (fairV ? '<span class="fairv">FAIR ' + fairV.toFixed(2) + '</span>' : '') +
+      (emaOn && bars.length > 3 ? '<span style="color:' + T('emaFast') + ';font-weight:800;font-size:10px">EMA3 ' + emaAt(3, idx).toFixed(2) + '</span>' +
+      '<span style="color:' + T('emaSlow') + ';font-weight:800;font-size:10px">EMA8 ' + emaAt(8, idx).toFixed(2) + '</span>' : '') +
       (bar ? '<span class="muted" style="font-size:9.5px">' + esc(shortKick(bar.t)) + '</span>' : '');
   }
   function setVbar() {
@@ -1159,11 +1198,11 @@ body.dk-full a[href="smartslip.html"]{display:none}
       const w0 = vport.b - vport.a;
       const frac = clamp((px - PADL) / Math.max(geom.plotW - PADL, 1), 0, 1);
       const anchor = vport.a + frac * w0;
-      const nw = clamp(w0 * factor, geom.minWin || 0.002, 7);
+      const nw = clamp(w0 * factor, geom.minWin || 0.002, 14);
       let na = anchor - frac * nw, nb = na + nw;
-      if (na < -3) { na = -3; nb = na + nw; }
+      if (na < -5) { na = -5; nb = na + nw; }
       if (nb > 4) { nb = 4; na = nb - nw; }
-      vport.a = clamp(na, -3, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), 4);
+      vport.a = clamp(na, -5, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), 4);
       scheduleDraw();
     }
     wrap.addEventListener('pointerdown', function (e) {
@@ -1194,11 +1233,11 @@ body.dk-full a[href="smartslip.html"]{display:none}
         const frac = clamp((px - PADL) / Math.max(geom.plotW - PADL, 1), 0, 1);
         const anchor = pinch.a + frac * w0;
         const factor = clamp(pinch.d / d, 0.2, 5);
-        const nw = clamp(w0 * factor, geom.minWin || 0.002, 7);
+        const nw = clamp(w0 * factor, geom.minWin || 0.002, 14);
         let na = anchor - frac * nw, nb = na + nw;
-        if (na < -3) { na = -3; nb = na + nw; }
+        if (na < -5) { na = -5; nb = na + nw; }
         if (nb > 4) { nb = 4; na = nb - nw; }
-        vport.a = clamp(na, -3, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), 4);
+        vport.a = clamp(na, -5, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), 4);
         scheduleDraw();
         return;
       }
@@ -1208,7 +1247,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
         const rect = wrap.getBoundingClientRect();
         const w0 = pan.b - pan.a;
         const dNorm = -dx / Math.max(rect.width - AXIS_W, 1) * w0;
-        vport.a = clamp(pan.a + dNorm, -3, 0.98);
+        vport.a = clamp(pan.a + dNorm, -5, 0.985);
         vport.b = vport.a + Math.max(w0, 0.02);
         scheduleDraw();
       }
@@ -1258,12 +1297,19 @@ body.dk-full a[href="smartslip.html"]{display:none}
   function onLeave() { if (!cross) return; cross = null; drawOverlay(); }
   function onClickChart() {
     if (dragMoved) return;
-    if (tool !== 'ray' || !cross || !geom || !sel) return;
+    if (tool === 'cross' || !cross || !geom || !sel) return;
     const d = pxToData(cross);
     if (!d) return;
+    if (tool === 'hline') {
+      const arr = drawsGet(String(sel));
+      arr.push({ h: d.p });
+      drawsSave(String(sel), arr);
+      render();
+      return;
+    }
     if (!pending) { pending = d; drawMain(); return; }
     const arr = drawsGet(String(sel));
-    arr.push({ a: pending, b: d });
+    arr.push(tool === 'zone' ? { a: pending, b: d, z: 1 } : { a: pending, b: d });
     drawsSave(String(sel), arr);
     pending = null;
     render();
@@ -1402,12 +1448,13 @@ body.dk-full a[href="smartslip.html"]{display:none}
       toast('🔔 Alert armed: ' + sym3(ev.home) + '/' + sym3(ev.away) + ' ' + (alertDir === 'hi' ? '≥ ' : '≤ ') + price(val));
     }
     else if (a === 'selout') { selOut = t.getAttribute('data-out'); }
-    else if (a === 'tool') { tool = tool === 'ray' ? 'cross' : 'ray'; pending = null; }
+    else if (a === 'tool') { const nt = t.getAttribute('data-tool') || 'ray'; tool = (tool === nt) ? 'cross' : nt; pending = null; }
     else if (a === 'undo') {
       const arr = drawsGet(String(sel));
       if (arr.length) { arr.pop(); drawsSave(String(sel), arr); }
       tool = 'cross';
     }
+    else if (a === 'clear') { drawsSave(String(sel), []); tool = 'cross'; }
     else if (a === 'sort') { sortMode = t.getAttribute('data-sort') || 'gap'; }
     else if (a === 'share') { shareChart(); saveUi(); return; }
     else handled = false;
