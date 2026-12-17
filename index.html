@@ -39,6 +39,27 @@ header{position:sticky;top:0;z-index:50;background:rgba(4,7,10,.86);backdrop-fil
 .btn-tg{position:relative;z-index:0}
 .btn-tg::before{content:'';position:absolute;inset:-3px;border-radius:inherit;z-index:-1;background:linear-gradient(120deg,#00e571,#6dffd0,#00b35a,#00e571);background-size:300% 100%;filter:blur(9px);opacity:.7;animation:tgflow 4s linear infinite}
 .btn-tg::after{content:'';position:absolute;inset:-3px;border-radius:inherit;z-index:-1;padding:1.6px;background:conic-gradient(from var(--tg-a),rgba(234,255,244,0) 0deg 200deg,#eafff4 265deg,#00e571 300deg,rgba(0,229,113,0) 330deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;animation:tgring 2.4s linear infinite}
+
+/* WOW buttons: portal treatment (Smart Slip + Desk) */
+@property --wow-a{syntax:'<angle>';initial-value:0deg;inherits:false}
+.btn-wow{position:relative;z-index:0;animation:wowpulse 2.8s ease-in-out infinite}
+.btn-wow::before{content:'';position:absolute;inset:-4px;border-radius:inherit;z-index:-2;background:linear-gradient(120deg,#00e571,#39ffd4,#7c5cff,#00e571);background-size:300% 100%;filter:blur(10px);opacity:.75;animation:wowflow 3.2s linear infinite}
+.btn-wow::after{content:'';position:absolute;inset:-3px;border-radius:inherit;z-index:-1;padding:1.8px;background:conic-gradient(from var(--wow-a),rgba(255,255,255,0) 0deg 150deg,#eafff4 225deg,#39ffd4 270deg,#7c5cff 315deg,rgba(0,229,113,0) 355deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;animation:wowring 2s linear infinite}
+@keyframes wowflow{to{background-position:300% 0}}
+@keyframes wowring{to{--wow-a:360deg}}
+@keyframes wowpulse{0%,100%{box-shadow:0 0 22px rgba(0,229,113,.4)}50%{box-shadow:0 0 46px rgba(0,229,113,.75),0 0 84px rgba(57,255,212,.35)}}
+.btn-wow .shine{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
+.btn-wow .shine b{position:absolute;top:-40%;bottom:-40%;width:38px;left:-70px;background:linear-gradient(105deg,rgba(255,255,255,0),rgba(255,255,255,.6),rgba(255,255,255,0));transform:skewX(-18deg);animation:wowshine 3.8s ease-in-out infinite}
+@keyframes wowshine{0%,60%{left:-70px}88%,100%{left:130%}}
+.btn-wow .orb{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.btn-wow .orb i{position:absolute;width:6px;height:6px;border-radius:50%;background:#eafff4;box-shadow:0 0 12px 3px rgba(0,229,113,.9);offset-path:border-box;offset-rotate:0deg;animation:wowedge 3.6s linear infinite}
+.btn-wow .orb i:nth-child(2){width:4px;height:4px;background:#39ffd4;box-shadow:0 0 12px 3px rgba(124,92,255,.8);animation-duration:4.6s;animation-direction:reverse;animation-delay:.8s}
+@keyframes wowedge{to{offset-distance:100%}}
+.btn-wow:hover{transform:translateY(-2px) scale(1.03)}
+.btn-wow:hover::before{opacity:1;filter:blur(13px)}
+.btn-wow:hover::after{animation-duration:.9s}
+.btn-wow:hover .orb i{animation-duration:1.5s}
+@media (prefers-reduced-motion:reduce){.btn-wow,.btn-wow::before,.btn-wow::after,.btn-wow .orb i,.btn-wow .shine b{animation:none}}
 @keyframes tgflow{0%{background-position:0% 0}100%{background-position:300% 0}}
 @keyframes tgring{to{--tg-a:360deg}}
 /* hero */
@@ -184,7 +205,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
         <div class="slip-leg"><span>Leeds v Villa · BTTS Yes</span><b class="tag tag-r">ROBBED</b></div>
         <div class="slip-final">✅ Slip wey don finish: 5 of 7 decided legs won</div>
       </div>
-      <a class="btn btn-green" href="smartslip.html">Try Smart Slip →</a>
+      <a class="btn btn-green btn-wow" href="smartslip.html"><span class="shine"><b></b></span><span class="orb"><i></i><i></i></span>Try Smart Slip →</a>
     </div>
 
     <div class="card feat-card">
@@ -214,7 +235,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
         </svg>
         <div class="desk-chips"><span class="on">BAND</span><span>EMA</span><span>MOMENTUM</span><span>STEAM</span></div>
       </div>
-      <a class="btn btn-ghost" href="board.html?desk=v2">Open the Desk →</a>
+      <a class="btn btn-ghost btn-wow" href="board.html?desk=v2"><span class="shine"><b></b></span><span class="orb"><i></i><i></i></span>Open the Desk →</a>
     </div>
   </section>
 
