@@ -9,7 +9,19 @@
   let loading = false;
   let lastLoadedAt = 0;
   let leagueFilter = 'all';
+  let dayFilter = 'all';
   try { leagueFilter = localStorage.getItem('basket_league') || 'all'; } catch (e) {}
+  try { dayFilter = localStorage.getItem('basket_day') || 'all'; } catch (e) {}
+  function lagosDay(ts) {
+    return new Date(ts * 1000).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+  }
+  function dayMatch(ts) {
+    if (dayFilter === 'all') return true;
+    const today = lagosDay(Date.now() / 1000);
+    const t = new Date(Date.now() + (dayFilter === 'tomorrow' ? 86400000 : 0));
+    const target = t.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+    return lagosDay(ts) === (dayFilter === 'tomorrow' ? target : today);
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
@@ -22,6 +34,10 @@
     const d = new Date(ts * 1000);
     return d.toLocaleString('en-NG', { weekday: 'short', day: 'numeric', month: 'short',
       hour: 'numeric', minute: '2-digit', hour12: true }) + ' WAT';
+  }
+  function koNum(g) {
+    const v = Number(g && g.commence_time);
+    return Number.isFinite(v) ? v : null;
   }
   function famLabel(f) {
     return { ML: 'Moneyline', SPREAD: 'Handicap', TOTALS: 'Total points' }[f] || f;
@@ -83,23 +99,29 @@
       </div>`).join('');
   }
 
+  function dayChips() {
+    if (!feed || feed.error) return '';
+    const chip = (id, label) => `<button class="chip ${dayFilter === id ? 'active' : ''}" data-day="${esc(id)}">${esc(label)}</button>`;
+    return `<div class="chips">${['all', 'today', 'tomorrow'].map(d => chip(d, d === 'all' ? 'All dates' : d[0].toUpperCase() + d.slice(1))).join('')}</div>`;
+  }
   function leagueChips() {
     if (!feed || feed.error) return '';
     const names = (feed.leagues || []).slice();
     (feed.games || []).forEach(g => { if (g.league && names.indexOf(g.league) === -1) names.push(g.league); });
     if (!names.length) return '';
-    const chip = (id, label) => `<button class="btn secondary" style="padding:4px 10px;margin:0 6px 6px 0;font-size:12px;${leagueFilter === id ? 'border-color:#f0a92e;color:#f0a92e' : ''}" data-league="${esc(id)}">${esc(label)}</button>`;
-    return `<div style="margin:2px 0 10px">${chip('all', 'All leagues')}${names.map(n => chip(n, n)).join('')}</div>`;
+    const chip = (id, label) => `<button class="chip ${leagueFilter === id ? 'active' : ''}" data-league="${esc(id)}">${esc(label)}</button>`;
+    return `<div class="chips">${chip('all', 'All leagues')}${names.map(n => chip(n, n)).join('')}</div>`;
   }
 
   function nbaBoard() {
     const all = feed && !feed.error ? (feed.games || []) : [];
-    const games = leagueFilter === 'all' ? all : all.filter(g => (g.league || 'NBA') === leagueFilter);
+    const games = all.filter(g => (leagueFilter === 'all' || (g.league || 'NBA') === leagueFilter)
+      && (koNum(g) == null || dayMatch(koNum(g))));
     const head = `<div class="section"><div><h1>Basket <span class="green">Board</span></h1>
       <p class="small muted">Basketball across NBA, EuroLeague, NCAAB and NBL: best five options per game,
       graded when the final buzzer sounds.</p></div>
       <span class="small mono muted">${games.length}${leagueFilter === 'all' ? '' : ' of ' + all.length} games</span></div>`
-      + leagueChips();
+      + dayChips() + leagueChips();
     if (!feed) {
       return head + '<div class="card notice">Loading the NBA feed…</div>';
     }
@@ -159,6 +181,13 @@
 
   // clicks: app.js's own delegation handles data-action="tab"; we load the feed then take over
   document.addEventListener('click', (ev) => {
+    const dayEl = ev.target.closest('[data-day]');
+    if (dayEl) {
+      dayFilter = dayEl.getAttribute('data-day');
+      try { localStorage.setItem('basket_day', dayFilter); } catch (e) {}
+      if (isActive()) renderNba(true);
+      return;
+    }
     const chipEl = ev.target.closest('[data-league]');
     if (chipEl) {
       leagueFilter = chipEl.getAttribute('data-league');
