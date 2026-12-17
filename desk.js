@@ -456,7 +456,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     if (feed && feed.generatedAt && !feed.error) right = 'updated ' + when(new Date(feed.generatedAt).getTime() / 1000);
     if (feed && feed.error) right = 'reconnecting…';
     return '<div class="dk-hero"><span class="live-dot"></span><b>Sporty Desk</b>' +
-      '<span class="dk-ver">v2</span>' +
+      '<span class="dk-ver">v2 \u00b7 b30</span>' +
       '<div class="dk-tabs">' +
       tabBtn('chart', 'Chart') + tabBtn('screener', 'Screener') + tabBtn('watch', 'Watchlist') +
       '</div>' +
@@ -842,6 +842,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     for (const b of vsrc) { lo = Math.min(lo, b.l); hi = Math.max(hi, b.h); }
     if (fairOn && ev.fair && ev.fair[name]) { lo = Math.min(lo, ev.fair[name]); hi = Math.max(hi, ev.fair[name]); }
     let spanP = Math.max(hi - lo, 0.03);
+    const dLo = lo, dHi = hi;
     lo -= spanP * 0.09; hi += spanP * 0.09;
     let vEff = vscale;
     if (vport && vport.b - vport.a > 1) vEff = vscale * (vport.b - vport.a);
@@ -850,7 +851,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
     spanP = hi - lo;
     const X = t => PADL + (t - t0) / (t1 - t0) * (plotW - PADL);
     const Y = p => plotH - (p - lo) / (hi - lo) * plotH;
-    geom = { X, Y, t0, t1, lo, hi, plotW, plotH, w, h, name, ev, bars, sec, fullSpan: spanFull, minWin: minWin };
+    geom = { X, Y, t0, t1, lo, hi, plotW, plotH, w, h, name, ev, bars, sec, fullSpan: spanFull, minWin: minWin, dLo: dLo, dHi: dHi, spanBase: spanP / vEff, cPb: cP, vEffNow: vEff };
     g.clearRect(0, 0, w, h);
     /* grid + axis labels */
     g.font = '10px ui-monospace,SFMono-Regular,Consolas,monospace';
@@ -1219,6 +1220,21 @@ body.dk-full a[href="smartslip.html"]{display:none}
       mode = null; pax = null;
       if (xIn > geom.plotW) { mode = 'paxis'; pax = { y: e.clientY, s: vscale }; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
       if (yIn > geom.plotH) { mode = 'xaxis'; pax = { x: e.clientX, w0: vport.b - vport.a, cx: (vport.a + vport.b) / 2 }; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
+      const yTopD = geom.Y(geom.dHi), yBotD = geom.Y(geom.dLo);
+      if (yIn <= yBotD && Math.abs(yIn - yTopD) <= 24) {
+        mode = 'vtop'; dragMoved = true;
+        pax = { y: e.clientY, h0: Math.max(yBotD - yTopD, 1), ve: geom.vEffNow, wf: (vport.b - vport.a > 1 ? vport.b - vport.a : 1), loR: geom.lo, dLo: geom.dLo, dHi: geom.dHi, cPb: geom.cPb, sb: geom.spanBase };
+        ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+        return;
+      }
+      if (yIn >= yTopD && Math.abs(yIn - yBotD) <= 24) {
+        mode = 'vbot'; dragMoved = true;
+        pax = { y: e.clientY, h0: Math.max(yBotD - yTopD, 1), ve: geom.vEffNow, wf: (vport.b - vport.a > 1 ? vport.b - vport.a : 1), loR: geom.lo, dLo: geom.dLo, dHi: geom.dHi, cPb: geom.cPb, sb: geom.spanBase };
+        ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+        return;
+      }
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 1) {
         pan = { x: e.clientX, y: e.clientY, voff: voff, a: vport.a, b: vport.b };
@@ -1226,6 +1242,7 @@ body.dk-full a[href="smartslip.html"]{display:none}
         wrap.style.cursor = 'grabbing';
         try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
       } else if (ptrs.size === 2) {
+        mode = null; pax = null;
         const ps = [], pys = [];
         ptrs.forEach(function (p) { ps.push(p.x); pys.push(p.y); });
         pinch = { d: Math.abs(ps[0] - ps[1]) || 1, a: vport.a, b: vport.b, dv: Math.abs(pys[0] - pys[1]) || 1, s: vscale };
@@ -1247,6 +1264,19 @@ body.dk-full a[href="smartslip.html"]{display:none}
         if (na < ZLEFT) { na = ZLEFT; nb = na + nw; }
         if (nb > ZRIGHT) { nb = ZRIGHT; na = nb - nw; }
         vport.a = clamp(na, ZLEFT, 0.985); vport.b = clamp(nb, vport.a + (geom.minWin || 0.002), ZRIGHT);
+        scheduleDraw(); return;
+      }
+      if ((mode === 'vtop' || mode === 'vbot') && pax && geom) {
+        const dy = e.clientY - pax.y;
+        let h1 = mode === 'vtop' ? pax.h0 - dy : pax.h0 + dy;
+        h1 = Math.max(h1, 14);
+        const ve1 = clamp(pax.ve * pax.h0 / h1, 0.2, 60);
+        const R0 = pax.sb * pax.ve, R1 = pax.sb * ve1;
+        const anchor = mode === 'vtop' ? pax.dLo : pax.dHi;
+        const kNum = anchor - pax.loR;
+        const loR1 = anchor - kNum * (R1 / R0);
+        voff = loR1 - pax.cPb + R1 / 2;
+        vscale = clamp(ve1 / pax.wf, 0.35, 30);
         scheduleDraw(); return;
       }
       if (ptrs.size === 2 && pinch && geom) {
