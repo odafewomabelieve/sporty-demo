@@ -235,7 +235,7 @@
 .dk-chip.on{color:var(--g);border-color:rgba(0,229,113,.65);background:rgba(0,229,113,.12)}
 .dk-chip:hover{border-color:rgba(0,229,113,.5)}
 .dk-toolchip.on{color:var(--gold);border-color:rgba(240,169,46,.65);background:rgba(240,169,46,.1)}
-.dk-main{display:flex;min-height:480px}
+.dk-main{display:flex;min-height:480px;min-height:clamp(480px,calc(100svh - 380px),1600px)}
 .dk-chartcol{flex:1;min-width:0;display:flex;flex-direction:column}
 .dk-cwrap{position:relative;flex:1;background:radial-gradient(1000px 320px at 50% -10%,rgba(0,229,113,.07),transparent 70%),#070b10}
 .dk-cwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -251,7 +251,7 @@
 .dk-gap{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(0,229,113,.55);background:rgba(0,229,113,.12);color:var(--g);border-radius:999px;padding:4px 11px;font-weight:800;font-size:11.5px;box-shadow:0 0 14px rgba(0,229,113,.25);white-space:nowrap}
 .dk-gap.hot{color:var(--gold);border-color:rgba(240,169,46,.6);background:rgba(240,169,46,.1);box-shadow:0 0 14px rgba(240,169,46,.28)}
 .dk-signal{font-size:11px;color:#c9f2dd;letter-spacing:.02em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dk-drawer{width:330px;flex:none;border-left:1px solid var(--bd);background:#0a0f15;display:flex;flex-direction:column;max-height:640px}
+.dk-drawer{width:330px;flex:none;border-left:1px solid var(--bd);background:#0a0f15;display:flex;flex-direction:column}
 .dk-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--bd)}
 .dk-drawer-head b{font-size:10.5px;font-weight:800;letter-spacing:.16em;color:var(--g);text-transform:uppercase}
 .dk-dbody{overflow:auto;padding:12px 14px;display:grid;gap:10px}
@@ -315,7 +315,7 @@
   .dk-srow .lg,.dk-srow .fair,.dk-srow .spk{display:none}
 }
 @media(max-width:620px){
-  .dk-main{min-height:420px}
+  .dk-main{min-height:420px;min-height:clamp(420px,calc(100svh - 470px),900px)}
   .dk-vbar{gap:9px;padding:9px 10px}
   .dk-signal{display:none}
   .dk-hero b{font-size:12px}
