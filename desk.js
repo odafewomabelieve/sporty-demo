@@ -1073,6 +1073,8 @@ body.dk-full a[href="smartslip.html"]{display:none}
         g.fillStyle = T('line'); g.fill();
         g.beginPath(); g.arc(x0, y0, 2.2, 0, Math.PI * 2);
         g.fillStyle = '#04120a'; g.fill();
+        g.fillStyle = T('axis'); g.font = '11px ui-monospace,Consolas,monospace'; g.textAlign = 'center';
+        g.fillText('1 price so far - more land every 15 min till kickoff', x0, Math.min(y0 + 22, plotH - 8));
       }
     }
     /* last price: dotted line + axis pill (TradingView style) */
