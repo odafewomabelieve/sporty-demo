@@ -15,8 +15,16 @@
   function lagosDay(ts) {
     return new Date(ts * 1000).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
   }
+  function lagosWeekday(ts) {
+    // getUTCDay on the Lagos date at midday: Sun 0, Sat 6, no browser-zone drift.
+    return new Date(lagosDay(ts) + 'T12:00:00Z').getUTCDay();
+  }
   function dayMatch(ts) {
     if (dayFilter === 'all') return true;
+    if (dayFilter === 'weekend') {
+      const wd = lagosWeekday(ts);
+      return wd === 0 || wd === 6;
+    }
     const today = lagosDay(Date.now() / 1000);
     const t = new Date(Date.now() + (dayFilter === 'tomorrow' ? 86400000 : 0));
     const target = t.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
@@ -108,7 +116,7 @@
   function dayChips() {
     if (!feed || feed.error) return '';
     const chip = (id, label) => `<button class="chip ${dayFilter === id ? 'active' : ''}" data-day="${esc(id)}">${esc(label)}</button>`;
-    return `<div class="chips">${['all', 'today', 'tomorrow'].map(d => chip(d, d === 'all' ? 'All dates' : d[0].toUpperCase() + d.slice(1))).join('')}</div>`;
+    return `<div class="chips">${['all', 'today', 'tomorrow', 'weekend'].map(d => chip(d, d === 'all' ? 'All dates' : d[0].toUpperCase() + d.slice(1))).join('')}</div>`;
   }
   function leagueChips() {
     if (!feed || feed.error) return '';
