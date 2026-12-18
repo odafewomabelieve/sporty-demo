@@ -126,23 +126,24 @@ function seasonSection(fd){
 function visiblePicks(e,p=e.prediction){
  if(!p?.published||!Array.isArray(p.picks)||kickedOff(e)||matchStatus(e)!=='upcoming')return [];
  const now=Date.now()/1000;
- return p.picks.filter(x=>{
-  const fields=[['odds_timestamp',3600,true],['injury_timestamp',43200,true],['lineup_timestamp',43200,true]];if(!x.experimental_market_consensus)fields.push(['results_timestamp',86400,false]);
-  return Number.isFinite(x.kickoff_timestamp)&&Math.abs(x.kickoff_timestamp-Date.parse(e.commence_time)/1000)<=1&&now<x.kickoff_timestamp&&fields.every(([key,age,inclusive])=>Number.isFinite(x[key])&&x[key]<=now+60&&(inclusive?now-x[key]<=age:now-x[key]<age));
- });
+ // Picks stay on the card until kickoff even when a saved quote or factor is
+ // a few hours old: the odds line below says exactly how old, so hiding the
+ // whole card over a slow odds sweep hid good matches for hours at a time.
+ return p.picks.filter(x=>Number.isFinite(x.kickoff_timestamp)&&Math.abs(x.kickoff_timestamp-Date.parse(e.commence_time)/1000)<=1&&now<x.kickoff_timestamp);
 }
 function pickRows(picks,e){
  return picks.map(x=>{
   const label=x.market_label+' · '+x.selection,onSlip=e&&state.slip.some(s=>String(s.eventId)===String(e.id)&&s.name===label),canPick=e&&!kickedOff(e)&&matchStatus(e)==='upcoming',priced=(Number(x.odds)||0)>0;
-  return `<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(tierLabel(x.tier))}</span></div><div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Value <b>+${(x.edge*100).toFixed(1)}%</b></span><span>Confidence <b>${(x.confidence*100).toFixed(1)}%</b></span></div><div class="footnote">${esc(x.bookmaker)} · Odds checked ${esc(dateTime(x.odds_timestamp))}</div><div style="margin-top:8px">${canPick?`<button class="btn secondary" style="padding:8px 14px"${priced?'':' disabled title="Price not saved yet for this pick"'} data-action="slip-pred" data-event="${esc(e.id)}" data-name="${esc(label)}" data-sel="${esc(x.selection)}" data-price="${Number(x.odds)||0}" data-book="${esc(x.bookmaker||'')}" data-updated="${Number(x.odds_timestamp)||0}" data-match="${esc(e.home_team+' vs '+e.away_team)}" data-kick="${Math.round(Date.parse(e.commence_time)/1000)||0}">${onSlip?'✓ On slip':'+ Slip'}</button>`:''}</div></div>`}).join('');
+  return `<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(tierLabel(x.tier))}</span></div><div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Value <b>+${(x.edge*100).toFixed(1)}%</b></span><span>Confidence <b>${(x.confidence*100).toFixed(1)}%</b></span></div><div class="footnote">${esc(x.bookmaker)} · Odds checked ${esc(dateTime(x.odds_timestamp))}${Number.isFinite(x.odds_timestamp)&&(Date.now()/1000-x.odds_timestamp)>3600?' <span class="gold">Price is over an hour old. Double-check the bookmaker before you bet.</span>':''}</div><div style="margin-top:8px">${canPick?`<button class="btn secondary" style="padding:8px 14px"${priced?'':' disabled title="Price not saved yet for this pick"'} data-action="slip-pred" data-event="${esc(e.id)}" data-name="${esc(label)}" data-sel="${esc(x.selection)}" data-price="${Number(x.odds)||0}" data-book="${esc(x.bookmaker||'')}" data-updated="${Number(x.odds_timestamp)||0}" data-match="${esc(e.home_team+' vs '+e.away_team)}" data-kick="${Math.round(Date.parse(e.commence_time)/1000)||0}">${onSlip?'✓ On slip':'+ Slip'}</button>`:''}</div></div>`}).join('');
 }
 function visibleForecasts(e,p=e.prediction){
  if(!Array.isArray(p?.forecasts)||kickedOff(e)||matchStatus(e)!=='upcoming')return [];
  const now=Date.now()/1000;
  return p.forecasts.filter(x=>{
   const floor=x.adaptive_screening===true?x.screening_floor:.5;
-  const fields=[['generatedAt',43200,true],['status_timestamp',43200,true],['market_consensus','first5_poisson_proxy','joint_market_consensus'].includes(x.forecast_method)?['quote_snapshot_timestamp',43200,true]:['results_timestamp',86400,false]];
-  return Number.isFinite(x.kickoff_timestamp)&&Math.abs(x.kickoff_timestamp-Date.parse(e.commence_time)/1000)<=1&&now<x.kickoff_timestamp&&Number.isFinite(x.probability)&&x.probability>=0&&x.probability<=1&&Number.isFinite(x.screening_score)&&Number.isFinite(floor)&&floor>=0&&floor<=.5&&x.screening_score>=floor&&fields.every(([key,age,inclusive])=>Number.isFinite(x[key])&&x[key]<=now+60&&(inclusive?now-x[key]<=age:now-x[key]<age));
+  // Forecasts stay visible pre-kickoff even when their snapshot is a few
+  // hours old; the stamps are shown honestly instead of hiding the row.
+  return Number.isFinite(x.kickoff_timestamp)&&Math.abs(x.kickoff_timestamp-Date.parse(e.commence_time)/1000)<=1&&now<x.kickoff_timestamp&&Number.isFinite(x.probability)&&x.probability>=0&&x.probability<=1&&Number.isFinite(x.screening_score)&&Number.isFinite(floor)&&floor>=0&&floor<=.5&&x.screening_score>=floor;
  });
 }
 function forecastRows(forecasts){
