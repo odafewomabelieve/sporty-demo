@@ -131,8 +131,10 @@ function visiblePicks(e,p=e.prediction){
   return Number.isFinite(x.kickoff_timestamp)&&Math.abs(x.kickoff_timestamp-Date.parse(e.commence_time)/1000)<=1&&now<x.kickoff_timestamp&&fields.every(([key,age,inclusive])=>Number.isFinite(x[key])&&x[key]<=now+60&&(inclusive?now-x[key]<=age:now-x[key]<age));
  });
 }
-function pickRows(picks){
- return picks.map(x=>`<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(tierLabel(x.tier))}</span></div><div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Value <b>+${(x.edge*100).toFixed(1)}%</b></span><span>Confidence <b>${(x.confidence*100).toFixed(1)}%</b></span></div><div class="footnote">${esc(x.bookmaker)} · Odds checked ${esc(dateTime(x.odds_timestamp))}</div></div>`).join('');
+function pickRows(picks,e){
+ return picks.map(x=>{
+  const label=x.market_label+' · '+x.selection,onSlip=e&&state.slip.some(s=>String(s.eventId)===String(e.id)&&s.name===label),canPick=e&&!kickedOff(e)&&matchStatus(e)==='upcoming';
+  return `<div class="prediction-row"><div class="prediction-name"><strong>${esc(x.market_label)} · ${esc(x.selection)}</strong><span class="tier ${String(x.tier).startsWith('Tier 3')?'risk':''}">${esc(tierLabel(x.tier))}</span></div><div class="prediction-metrics"><span>Probability <b>${(x.probability*100).toFixed(1)}%</b></span><span>Odds <b>${price(x.odds)}</b></span><span>Value <b>+${(x.edge*100).toFixed(1)}%</b></span><span>Confidence <b>${(x.confidence*100).toFixed(1)}%</b></span></div><div class="footnote">${esc(x.bookmaker)} · Odds checked ${esc(dateTime(x.odds_timestamp))}</div><div style="margin-top:8px">${canPick?`<button class="btn secondary" style="padding:8px 14px" data-action="slip-pred" data-event="${esc(e.id)}" data-name="${esc(label)}" data-sel="${esc(x.selection)}" data-price="${Number(x.odds)||0}" data-book="${esc(x.bookmaker||'')}" data-updated="${Number(x.odds_timestamp)||0}" data-match="${esc(e.home_team+' vs '+e.away_team)}" data-kick="${Math.round(Date.parse(e.commence_time)/1000)||0}">${onSlip?'✓ On slip':'+ Slip'}</button>`:''}</div></div>`}).join('');
 }
 function visibleForecasts(e,p=e.prediction){
  if(!Array.isArray(p?.forecasts)||kickedOff(e)||matchStatus(e)!=='upcoming')return [];
@@ -159,12 +161,12 @@ function requestedMarketRows(e){
 }
 function predictionCard(e,p=e.prediction){
  const picks=visiblePicks(e,p),forecasts=visibleForecasts(e,p);
- return `<div class="prediction-box"><div class="prediction-heading"><span>PREDICTIONS</span><span class="small muted">${picks.length?`${picks.length} ${picks.length===1?'pick':'picks'}`:'No pick yet'}</span></div>${picks.length?pickRows(picks):'<div class="prediction-empty">No pick for this match yet.</div>'}${forecastRows(forecasts)}${requestedMarketRows(e)}</div>`;
+ return `<div class="prediction-box"><div class="prediction-heading"><span>PREDICTIONS</span><span class="small muted">${picks.length?`${picks.length} ${picks.length===1?'pick':'picks'}`:'No pick yet'}</span></div>${picks.length?pickRows(picks,e):'<div class="prediction-empty">No pick for this match yet.</div>'}${forecastRows(forecasts)}${requestedMarketRows(e)}</div>`;
 }
 function predictionSection(e,p){
  const picks=visiblePicks(e,p),forecasts=visibleForecasts(e,p);
  if(!picks.length){const text=p?.error||'No pick for this match yet.';return section('Picks',`<span class="muted">${esc(text)}</span>`+forecastRows(forecasts)+requestedMarketRows(e),false)}
- return section('Best picks · up to 5',pickRows(picks)+forecastRows(forecasts)+requestedMarketRows(e),false);
+ return section('Best picks · up to 5',pickRows(picks,e)+forecastRows(forecasts)+requestedMarketRows(e),false);
 }
 
 function renderDetails(e){
@@ -236,6 +238,49 @@ function slipLegProb(s){
  if(!Number.isFinite(prob)||prob<=0)prob=1/Math.max(1.01,s.price);
  return Math.min(.99,Math.max(.02,prob));
 }
+
+function slipCodeCard(){
+ if(!state.slip.length)return '';
+ const r=state.codegen&&state.codegen.result;
+ const legs=r&&r.legs?r.legs.map(l=>`<div class="row"><span class="small muted">${esc(l.home)} v ${esc(l.away)} · ${esc(l.pick||'')}</span><b class="mono gold">${price(l.odds)}</b></div>`).join(''):'';
+ const missing=r&&r.missing&&r.missing.length?`<div class="small gold" style="margin-top:8px">${r.missing.length} pick${r.missing.length===1?'':'s'} not on SportyBet right now (kept off the code): ${esc(r.missing.join(', '))}</div>`:'';
+ return `<div class="card" style="margin-top:12px">
+ <h2 style="font-size:18px;font-weight:800;color:#fff;margin:0 0 8px">SportyBet <span class="gold">code</span></h2>
+ <p class="small muted" style="margin:0 0 12px">Turns this slip into a real SportyBet booking code: load it in the SportyBet app or open it straight on SportyBet, then stake there.</p>
+ <div class="row"><button class="btn" data-action="codegen">${state.codegen&&state.codegen.loading?'Cutting…':r&&r.shareCode?'Cut a new code':'Cut SportyBet code'}</button>${r&&r.shareCode?'<button class="btn secondary" data-action="copy-code">Copy code</button>':''}</div>
+ ${state.codegen&&state.codegen.loading?'<div class="footnote" style="margin-top:10px">Cutting your code from live SportyBet prices…</div>':''}
+ ${state.codegen&&state.codegen.error?`<div class="small gold" style="margin-top:10px">${esc(state.codegen.error)}</div>`:''}
+ ${r&&r.shareCode?`<div style="margin-top:14px;padding:14px;border:2px solid var(--g);border-radius:14px;text-align:center;background:rgba(0,229,113,.08)"><div class="label green">SPORTYBET BOOKING CODE</div><div class="mono" style="font-size:30px;font-weight:900;color:var(--g);letter-spacing:5px;margin:8px 0;animation:codepulse 1.6s ease-in-out infinite">${esc(r.shareCode)}</div>${r.expiry?`<div class="small muted">Valid until ${esc(dateTime(r.expiry))}</div>`:''}</div>${legs?`<div style="margin-top:10px">${legs}</div>`:''}${missing}${r.shareURL?`<a class="btn" style="display:inline-block;margin-top:12px;text-decoration:none" href="${esc(r.shareURL)}" target="_blank" rel="noopener">Open on SportyBet</a>`:''}<div class="share-actions" style="margin-top:12px"><button class="btn" data-action="slip-card-share">Share card</button><button class="btn secondary" data-action="slip-card-download">Download PNG</button></div>`:''}
+ <div class="footnote" style="margin-top:10px">Match-result (1X2) picks go into the code today; other markets stay on this slip for now. Saved prices are indicative; SportyBet's own prices apply when the code loads.</div>
+ </div>`;
+}
+function slipCardCanvas(){
+ if(!state.slip.length)return null;
+ const withCode=!!(state.codegen&&state.codegen.result&&state.codegen.result.shareCode);
+ const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=Math.max(620,340+120*state.slip.length+(withCode?220:0));const c=canvas.getContext('2d');
+ const text=(v,x,y,font,color,maxW)=>{c.font=font;c.fillStyle=color;c.fillText(String(v==null?'':v),x,y,maxW)};
+ const clip=(v,n)=>String(v==null?'':v).length>n?String(v).slice(0,n-1)+'…':String(v==null?'':v);
+ const total=state.slip.reduce((t,x)=>t*(Number(x.price)||1),1);
+ c.fillStyle='#09111b';c.fillRect(0,0,1080,canvas.height);c.fillStyle='#10382f';c.fillRect(0,0,1080,12);
+ text('SPORTY ANALYTICS',60,84,'700 30px sans-serif','#00ff87');
+ text('SMART SLIP',60,160,'900 64px sans-serif','#ffffff');
+ text(state.slip.length+' selection'+(state.slip.length===1?'':'s')+' · combined odds '+price(total),60,208,'500 28px sans-serif','#8aa0b4');
+ let y=280;
+ for(const s of state.slip){
+  c.fillStyle='rgba(255,255,255,0.04)';c.fillRect(50,y-36,980,66);
+  text(clip(s.match,34),80,y,'700 27px sans-serif','#ffffff');
+  c.textAlign='right';text('@ '+price(s.price),1000,y,'800 27px sans-serif','#ffd54a');c.textAlign='left';
+  y+=94;
+ }
+ if(withCode){
+  text('SPORTYBET CODE',60,y+34,'700 26px sans-serif','#8aa0b4');
+  c.fillStyle='rgba(0,255,135,0.10)';c.fillRect(50,y+58,980,90);
+  c.textAlign='center';text(String(state.codegen.result.shareCode),540,y+120,'900 50px sans-serif','#00ff87');c.textAlign='left';
+  y+=190;
+ }
+ text('Odds from saved snapshots · check the bookmaker before you bet',60,canvas.height-56,'500 22px sans-serif','#8aa0b4');
+ return canvas;
+}
 function slip(){
  let total=state.slip.reduce((t,x)=>t*x.price,1);
  const legs=state.slip.map(s=>({s,prob:slipLegProb(s)}));
@@ -243,7 +288,7 @@ function slip(){
  const weakest=legs.length>=2?ranked[0]:null;
  const naira=v=>'\u20a6'+Math.round(v).toLocaleString();
  const saver=legs.length>=2?`<div class="card"><h2 style="font-size:18px;font-weight:800;color:#fff;margin:0 0 8px">Cut-one <span class="gold">saver</span></h2><p class="small muted" style="margin:0 0 12px">One game cut ticket, the whole money go. See the leg wey carry the most risk before you stake.</p><div class="prediction-row"><div class="prediction-name"><strong>Weakest leg: ${esc(weakest.s.match)} · ${esc(weakest.s.name)}</strong><span class="tier">${(weakest.prob*100).toFixed(0)}% chance</span></div><div class="footnote">${weakest.prob>=.5?'The model rate this one pass every other leg, but na still the lowest for the ticket.':'Na this leg dey most likely to cut the ticket.'}</div></div><div class="row" style="margin-top:10px"><span class="small muted">All ${legs.length} legs land</span><b class="mono green">${naira(total*state.stake)}</b></div><div class="row"><span class="small muted">Drop the weak leg, same stake</span><b class="mono gold">${naira(total/weakest.s.price*state.stake)}</b></div><div class="footnote" style="margin-top:8px">If the weak leg cut, the full ticket pays \u20a60. Same stake on the other ${legs.length-1} leg${legs.length-1===1?'':'s'} pays ${naira(total/weakest.s.price*state.stake)} at combined odds ${price(total/weakest.s.price)}.</div><div style="margin-top:12px">${legs.map(l=>`<div class="row"><span class="small muted">${esc(l.s.name)} · ${(l.prob*100).toFixed(0)}%</span><span class="small mono muted">drop am \u2192 ${naira(total/l.s.price*state.stake)}</span></div>`).join('')}</div><div style="margin-top:12px"><button class="btn" data-action="remove-weakest">Remove the weak leg</button></div><div class="footnote">Model estimates and saved bookmaker prices, indicative only. Odds may have changed; settlement depends on the bookmaker. No bet is placed here.</div></div>`:'';
- return header()+`<div class="section"><div><h1>Smart <span class="gold">Slip</span></h1><p class="small muted">Selections from saved bookmaker prices</p></div><span class="small mono muted">${state.slip.length} selections</span></div><div class="stack">${state.slip.map(s=>`<div class="card row"><div><div class="small muted">${esc(s.match)}</div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.book)} · ${esc(dateTime(s.updated))}</div>${staleQuote(s.updated)?'<div class="small gold">Older price · check the bookmaker</div>':''}</div><div class="row"><b class="gold mono">${price(s.price)}</b><button class="btn secondary danger" data-action="remove" data-event="${esc(s.eventId)}" aria-label="Remove ${esc(s.name)}">×</button></div></div>`).join('')||'<div class="card notice">Your slip is empty. Choose a bookmaker outcome on the Match Feed.</div>'}${state.slip.length?`<div class="card"><div class="row"><span class="small muted">Combined odds</span><b class="mono gold">${price(total)}</b></div><hr class="divider"><label class="row"><span class="small muted">Stake (NGN)</span><input class="stake mono" id="stake" type="number" min="0" step="any" value="${esc(state.stake)}"></label><hr class="divider"><div class="row"><span class="small muted">Potential return</span><b id="return" class="mono green">₦${Math.round(total*state.stake).toLocaleString()}</b></div><div class="footnote">Indicative only. Odds may have changed; accumulator availability and settlement depend on the bookmaker. No bet is placed here.</div><div style="margin-top:14px"><button class="btn secondary danger" data-action="clear">Clear slip</button></div></div>`:''}${saver}</div>`;
+ return header()+`<div class="section"><div><h1>Smart <span class="gold">Slip</span></h1><p class="small muted">Selections from saved bookmaker prices</p></div><span class="small mono muted">${state.slip.length} selections</span></div><div class="stack">${state.slip.map(s=>`<div class="card row"><div><div class="small muted">${esc(s.match)}</div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.book)} · ${esc(dateTime(s.updated))}</div>${staleQuote(s.updated)?'<div class="small gold">Older price · check the bookmaker</div>':''}</div><div class="row"><b class="gold mono">${price(s.price)}</b><button class="btn secondary danger" data-action="remove" data-event="${esc(s.eventId)}" aria-label="Remove ${esc(s.name)}">×</button></div></div>`).join('')||'<div class="card notice">Your slip is empty. Choose a bookmaker outcome on the Match Feed.</div>'}${state.slip.length?`<div class="card"><div class="row"><span class="small muted">Combined odds</span><b class="mono gold">${price(total)}</b></div><hr class="divider"><label class="row"><span class="small muted">Stake (NGN)</span><input class="stake mono" id="stake" type="number" min="0" step="any" value="${esc(state.stake)}"></label><hr class="divider"><div class="row"><span class="small muted">Potential return</span><b id="return" class="mono green">₦${Math.round(total*state.stake).toLocaleString()}</b></div><div class="footnote">Indicative only. Odds may have changed; accumulator availability and settlement depend on the bookmaker. No bet is placed here.</div><div style="margin-top:14px"><button class="btn secondary danger" data-action="clear">Clear slip</button></div></div>`:''}${saver}${slipCodeCard()}</div>`;
 }
 function renderResults(){
  const data=state.results;
@@ -360,12 +405,44 @@ else if(action==='results-date'){state.tab='results';state.resultsFilter=value;r
   state.slip=state.slip.filter(s=>s.eventId!==eventId);
   if(!existing||existing.name!==name)state.slip.push({eventId,name,price:opt.price,book:opt.book,updated:opt.updated,match:event.home_team+' vs '+event.away_team});
  }
+ else if(action==='slip-pred'){
+  const event=state.data?.events.find(x=>x.id===eventId);
+  if(!event||kickedOff(event)||matchStatus(event)!=='upcoming')return;
+  const ex=state.slip.find(s=>s.eventId===eventId);
+  state.slip=state.slip.filter(s=>s.eventId!==eventId);
+  if(!ex||ex.name!==name)state.slip.push({eventId,name,sel:b.dataset.sel||'',price:Number(b.dataset.price)||0,book:b.dataset.book||'',updated:Number(b.dataset.updated)||0,match:b.dataset.match||'',kickoffSec:Number(b.dataset.kick)||0});
+ }
+ else if(action==='codegen'){
+  const legs=state.slip.filter(s=>{const parts=String(s.match||'').split(' vs ');if(parts.length!==2)return false;const sel=String(s.sel||''),n=String(s.name||'');return sel===parts[0]||sel==='Draw'||sel===parts[1]||n===parts[0]||n==='Draw'||n===parts[1];}).map(s=>{
+   const [home,away]=String(s.match).split(' vs ');
+   const ev=state.data?.events.find(x=>String(x.id)===String(s.eventId));
+   const ko=Math.round(Date.parse(ev&&ev.commence_time?ev.commence_time:'')/1000)||Number(s.kickoffSec)||0;
+   const sel=String(s.sel||'');
+   const pick=(sel===home||s.name===home)?'1':((sel==='Draw'||s.name==='Draw')?'2':((sel===away||s.name===away)?'3':'0'));
+   return {home,away,pick,kickoff_ms:ko*1000};
+  }).filter(x=>x.pick!=='0');
+  if(!legs.length)state.codegen={error:'No match-result pick on the slip yet. Add a 1X2 pick (home, draw or away), then cut the code.'};
+  else{state.codegen={loading:true};fetch(API_BASE+'/api/booking/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({picks:legs})}).then(r=>r.json()).then(d=>{state.codegen=d&&d.error?{error:d.error}:{result:d};render()}).catch(()=>{state.codegen={error:'Could not reach SportyBet through the site. Try again in a minute.'};render()});}
+ }
+ else if(action==='copy-code'&&state.codegen&&state.codegen.result&&state.codegen.result.shareCode){try{navigator.clipboard.writeText(state.codegen.result.shareCode)}catch(e){}}
+ else if(action==='slip-card-share'||action==='slip-card-download'){
+  const canvas=slipCardCanvas();
+  if(!canvas)return;
+  canvas.toBlob(blob=>{
+   if(!blob){state.shareNote='Could not build the card image. Try again.';render();return}
+   const file=new File([blob],'sporty-smart-slip.png',{type:'image/png'});
+   if(action==='slip-card-share'&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'My Smart Slip'}).catch(()=>{})}
+   else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='sporty-smart-slip.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+  },'image/png');
+ }
+ saveSlip();
  render();
 });
 document.addEventListener('change',e=>{if(e.target.id==='stake')render()});
-window.addToSlip=function(entry){if(!entry||!entry.eventId||!entry.name)return null;const ex=state.slip.find(s=>String(s.eventId)===String(entry.eventId));state.slip=state.slip.filter(s=>String(s.eventId)!==String(entry.eventId));if(ex&&ex.name===entry.name){render();return 'removed';}state.slip.push(entry);render();return 'added';};
+window.addToSlip=function(entry){if(!entry||!entry.eventId||!entry.name)return null;const ex=state.slip.find(s=>String(s.eventId)===String(entry.eventId));state.slip=state.slip.filter(s=>String(s.eventId)!==String(entry.eventId));if(ex&&ex.name===entry.name){saveSlip();render();return 'removed';}state.slip.push(entry);saveSlip();render();return 'added';};
 window.slipHas=function(eventId,name){return state.slip.some(s=>String(s.eventId)===String(eventId)&&s.name===name);};
-document.addEventListener('input',e=>{if(e.target.id==='stake'){state.stake=Math.max(0,Number(e.target.value)||0);document.querySelector('#return').textContent='₦'+Math.round(state.stake*state.slip.reduce((t,x)=>t*x.price,1)).toLocaleString()}});
+function saveSlip(){try{localStorage.setItem('sportySlip',JSON.stringify({slip:state.slip,stake:state.stake}))}catch(e){}}
+document.addEventListener('input',e=>{if(e.target.id==='stake'){state.stake=Math.max(0,Number(e.target.value)||0);document.querySelector('#return').textContent='₦'+Math.round(state.stake*state.slip.reduce((t,x)=>t*x.price,1)).toLocaleString();saveSlip()}});
 let refreshing=false, lastChecked=0, expiryTimer=null, linkedMatchHandled=false;
 function schedulePickExpiry(){
  clearTimeout(expiryTimer);const now=Date.now()/1000, deadlines=[];
@@ -396,6 +473,7 @@ if(sharedResultsDate&&/^\d{4}-\d{2}-\d{2}$/.test(sharedResultsDate)){state.tab='
 if(new URLSearchParams(location.search).get('match')&&!sharedResultsDate&&!sharedResultsAll)state.day='all';
 const sharedFixtureDate=new URLSearchParams(location.search).get('fixturesDate');
 if(sharedFixtureDate&&/^\d{4}-\d{2}-\d{2}$/.test(sharedFixtureDate)&&!sharedResultsDate&&!sharedResultsAll){state.tab='board';state.day='date:'+sharedFixtureDate}
+try{const _savedSlip=JSON.parse(localStorage.getItem('sportySlip')||'null');if(_savedSlip){if(Array.isArray(_savedSlip.slip))state.slip=_savedSlip.slip;if(Number(_savedSlip.stake)>0)state.stake=Number(_savedSlip.stake);}}catch(e){}
 render();refreshData();
 if(dkDeepLink)document.addEventListener('DOMContentLoaded',function(){if(window.loadDesk)window.loadDesk();});
 // Refreshes read local snapshots only; upstream collection is scheduled server-side.

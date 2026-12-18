@@ -58,22 +58,27 @@
     try { return window.state && window.state.tab === NBA_TAB; } catch (e) { return false; }
   }
 
-  function pickRow(p) {
+  function pickRow(p, g) {
     if (!p) return '';
     const outcome = p.outcome === 'win' ? '<span class="small" style="color:#38d996">won</span>'
       : p.outcome === 'loss' ? '<span class="small" style="color:#ff8a8a">lost</span>'
       : p.outcome === 'push' ? '<span class="small muted">push</span>' : '';
+    const label = famLabel(p.family) + ' · ' + p.selection;
+    const canPick = g && g.commence_time && g.commence_time * 1000 > Date.now();
+    const onSlip = canPick && window.slipHas && window.slipHas(g.id, label);
     return `<div class="prediction-row">
       <div class="prediction-name"><strong>${esc(famLabel(p.family))} · ${esc(p.selection)}</strong>
       <span class="gold">${pct(p.probability)}${p.price ? ' · ' + price(p.price) : ''}</span></div>
       ${outcome ? `<div>${outcome}</div>` : ''}
-      <div class="footnote">${esc(p.reason || '')}</div></div>`;
+      <div class="footnote">${esc(p.reason || '')}</div>
+      ${canPick ? `<div style="margin-top:8px"><button class="btn secondary" style="padding:8px 14px" data-nba-slip="${esc(g.id)}" data-nba-name="${esc(label)}" data-nba-price="${Number(p.price) || 0}" data-nba-book="${esc(p.bookmaker || '')}" data-nba-match="${esc(g.home_team + ' vs ' + g.away_team)}">${onSlip ? '✓ On slip' : '+ Slip'}</button></div>` : ''}</div>`;
   }
+
 
   function gameCard(g) {
     const ko = g.commence_time;
     const started = ko && ko * 1000 <= Date.now();
-    const picks = (g.best_five || []).map(pickRow).join('') ||
+    const picks = (g.best_five || []).map(p => pickRow(p, g)).join('') ||
       '<div class="footnote">No eligible pick yet: prices or the model snapshot are still coming in. '
       + 'Nothing is invented to fill the card.</div>';
     return `<article class="card" data-nba-card="${esc(g.id)}">
@@ -198,7 +203,15 @@
     const btn = ev.target.closest('[data-action="tab"][data-value="' + NBA_TAB + '"]');
     if (btn) { loadNba(); setTimeout(() => { if (isActive()) renderNba(); }, 0); return; }
     const share = ev.target.closest('[data-nba-share]');
-    if (share) { shareNbaGame(share.getAttribute('data-nba-share')); }
+    if (share) { shareNbaGame(share.getAttribute('data-nba-share')); return; }
+    const slipBtn = ev.target.closest('[data-nba-slip]');
+    if (slipBtn && window.addToSlip) {
+      const game = ((feed && feed.games) || []).find(x => String(x.id) === String(slipBtn.getAttribute('data-nba-slip')));
+      if (game && game.commence_time && game.commence_time * 1000 > Date.now()) {
+        window.addToSlip({ eventId: String(game.id), name: slipBtn.getAttribute('data-nba-name'), price: Number(slipBtn.getAttribute('data-nba-price')) || 0, book: slipBtn.getAttribute('data-nba-book') || '', updated: Math.floor(Date.now() / 1000), match: slipBtn.getAttribute('data-nba-match') || '', kickoffSec: game.commence_time });
+      }
+      return;
+    }
   });
 
   function shareNbaGame(id) {
