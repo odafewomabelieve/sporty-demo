@@ -902,7 +902,15 @@ body.dk-full a[href="smartslip.html"]{display:none}
     const name = selOut && outs.indexOf(selOut) >= 0 ? selOut : (bestGap(ev) || { name: outs[0] }).name;
     let pts = (ev.series || {})[name] || [];
     if (probOn) pts = pts.map(function (pt) { return pt && pt.p ? { t: pt.t, p: 1 / pt.p } : pt; });
-    if (!pts.length) { geom = null; return; }
+    if (!pts.length) {
+      geom = null;
+      const f0 = fit(cv, wrap), g0 = f0.g, w0 = f0.w, h0 = f0.h;
+      g0.clearRect(0, 0, w0, h0);
+      g0.fillStyle = T('axis'); g0.font = '11px ui-monospace,Consolas,monospace';
+      g0.textAlign = 'center'; g0.textBaseline = 'middle';
+      g0.fillText('first price snapshot lands when the market opens', (w0 - AXIS_W) / 2 + 10, h0 / 2);
+      return;
+    }
     const { g, w, h } = fit(cv, wrap);
     const plotW = w - AXIS_W, plotH = h - AXIS_H;
     const sec = tf === '1H' ? 3600 : tf === '4H' ? 14400 : tf === '1D' ? 86400 : 0;
@@ -1059,6 +1067,13 @@ body.dk-full a[href="smartslip.html"]{display:none}
       g.strokeStyle = T('line'); g.lineWidth = 1.8;
       g.shadowColor = T('lineGlow'); g.shadowBlur = 7;
       g.stroke(); g.shadowBlur = 0;
+      if (vsrc.length === 1) {
+        const x0 = X(vsrc[0].t), y0 = Y(vsrc[0].c);
+        g.beginPath(); g.arc(x0, y0, 5, 0, Math.PI * 2);
+        g.fillStyle = T('line'); g.fill();
+        g.beginPath(); g.arc(x0, y0, 2.2, 0, Math.PI * 2);
+        g.fillStyle = '#04120a'; g.fill();
+      }
     }
     /* last price: dotted line + axis pill (TradingView style) */
     if (bars.length) {
