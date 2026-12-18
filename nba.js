@@ -65,13 +65,14 @@
       : p.outcome === 'push' ? '<span class="small muted">push</span>' : '';
     const label = famLabel(p.family) + ' · ' + p.selection;
     const canPick = g && g.commence_time && g.commence_time * 1000 > Date.now();
+    const priced = Number(p.price) > 0;
     const onSlip = canPick && window.slipHas && window.slipHas(g.id, label);
     return `<div class="prediction-row">
       <div class="prediction-name"><strong>${esc(famLabel(p.family))} · ${esc(p.selection)}</strong>
       <span class="gold">${pct(p.probability)}${p.price ? ' · ' + price(p.price) : ''}</span></div>
       ${outcome ? `<div>${outcome}</div>` : ''}
       <div class="footnote">${esc(p.reason || '')}</div>
-      ${canPick ? `<div style="margin-top:8px"><button class="btn secondary" style="padding:8px 14px" data-nba-slip="${esc(g.id)}" data-nba-name="${esc(label)}" data-nba-price="${Number(p.price) || 0}" data-nba-book="${esc(p.bookmaker || '')}" data-nba-match="${esc(g.home_team + ' vs ' + g.away_team)}">${onSlip ? '✓ On slip' : '+ Slip'}</button></div>` : ''}</div>`;
+      ${canPick ? `<div style="margin-top:8px"><button class="btn secondary" style="padding:8px 14px"${priced ? '' : ' disabled title="Price not saved yet for this pick"'} data-nba-slip="${esc(g.id)}" data-nba-name="${esc(label)}" data-nba-price="${Number(p.price) || 0}" data-nba-book="${esc(p.bookmaker || '')}" data-nba-match="${esc(g.home_team + ' vs ' + g.away_team)}">${onSlip ? '✓ On slip' : '+ Slip'}</button></div>` : ''}</div>`;
   }
 
 
