@@ -444,17 +444,6 @@ else if(action==='results-date'){state.tab='results';state.resultsFilter=value;r
  }
  else if(action==='codegen'){
   const legs=slipLegsForCode();
-  =='codegen'){
-  const legs=state.slip.filter(s=>{const parts=String(s.match||'').split(' vs ');return parts.length===2&&String(s.name||'');}).map(s=>{
-   const [home,away]=String(s.match).split(' vs ');
-   const ev=state.data?.events.find(x=>String(x.id)===String(s.eventId));
-   const ko=Math.round(Date.parse(ev&&ev.commence_time?ev.commence_time:'')/1000)||Number(s.kickoffSec)||0;
-   const sel=String(s.sel||''),n=String(s.name||'');
-   const pick=(sel===home||n===home)?'1':((sel==='Draw'||n==='Draw')?'2':((sel===away||n===away)?'3':'0'));
-   if(pick!=='0')return {home,away,pick,kickoff_ms:ko*1000};
-   const mkt=s.mkt||(sel&&n.endsWith(sel)?n.slice(0,n.length-(sel.length+3)):'');
-   return {home,away,market:mkt,selection:sel||n,kickoff_ms:ko*1000};
-  });
   if(!legs.length)state.codegen={error:'Add a pick to the slip first, then cut the code.'};
   else{state.codegen={loading:true};fetch(API_BASE+'/api/booking/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({picks:legs})}).then(r=>r.json()).then(d=>{state.codegen=d&&d.error?{error:d.error}:{result:d};render()}).catch(()=>{state.codegen={error:'Could not reach SportyBet through the site. Try again in a minute.'};render()});}
  }
