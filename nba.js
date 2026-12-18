@@ -72,7 +72,7 @@
       <span class="gold">${pct(p.probability)}${p.price ? ' · ' + price(p.price) : ''}</span></div>
       ${outcome ? `<div>${outcome}</div>` : ''}
       <div class="footnote">${esc(p.reason || '')}</div>
-      ${canPick ? `<div style="margin-top:8px"><button class="btn secondary" style="padding:8px 14px"${priced ? '' : ' disabled title="Price not saved yet for this pick"'} data-nba-slip="${esc(g.id)}" data-nba-name="${esc(label)}" data-nba-price="${Number(p.price) || 0}" data-nba-book="${esc(p.bookmaker || '')}" data-nba-match="${esc(g.home_team + ' vs ' + g.away_team)}">${onSlip ? '✓ On slip' : '+ Slip'}</button></div>` : ''}</div>`;
+      ${canPick ? `<div style="margin-top:8px"><button class="btn secondary" style="padding:8px 14px" data-nba-slip="${esc(g.id)}" data-nba-name="${esc(label)}" data-nba-price="${Number(p.price) || 0}" data-nba-book="${esc(p.bookmaker || '')}" data-nba-match="${esc(g.home_team + ' vs ' + g.away_team)}">${onSlip ? '✓ On slip' : 'Add to slip'}</button></div>` : ''}</div>`;
   }
 
 
