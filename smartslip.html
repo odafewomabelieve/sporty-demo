@@ -93,6 +93,7 @@
     <div class="card" id="leglist"></div>
     <div class="row">
       <button class="go" id="build">Build new code</button>
+      <button class="ghost" id="split">Split into 3 tickets</button>
     </div>
     <div class="muted">Untick any game you no want. Games wey never start need attention too (we no dey score wetin we no get data for, you go decide am yourself).</div>
   </div>
@@ -115,6 +116,8 @@
   </div>
   </div>
 
+  <div id="splitout" class="hide"></div>
+
   <div style="margin-top:26px;border:1px solid rgba(0,229,113,.28);border-radius:18px;padding:24px 20px 22px;background:linear-gradient(180deg,rgba(0,229,113,.09),rgba(0,229,113,.02)),#0b1016;box-shadow:0 0 44px rgba(0,229,113,.14)">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
       <span style="background:rgba(0,229,113,.15);color:#00e571;border:1px solid rgba(0,229,113,.4);border-radius:999px;padding:5px 14px;font-size:11px;font-weight:800;letter-spacing:.16em">1 MINUTE GUIDE</span>
@@ -132,6 +135,7 @@
   var code = document.getElementById('code'), legsEl = document.getElementById('legs'),
       list = document.getElementById('leglist'), status = document.getElementById('status'),
       sum = document.getElementById('summary'), result = document.getElementById('result'),
+      splitout = document.getElementById('splitout'),
       cutoff = 0.60, legs = [], S = null;
   function show(el, on) { el.classList.toggle('hide', !on); }
   function busy(msg) { show(status, true); status.textContent = msg || ''; }
@@ -263,6 +267,50 @@
       })
       .catch(function(){ busy('Network wahala. Try again.'); });
   });
+
+  document.getElementById('split').addEventListener('click', function() {
+    var keep = []; legs.forEach(function(l, i){ if (!l.started && l.checked) keep.push(i); });
+    if (keep.length < 3) { busy('Split needs at least 3 games wey never start.'); return; }
+    show(splitout, false); busy('Splitting into 3 tickets…');
+    fetch('https://sporty-backend-4bz5.onrender.com/api/booking/split', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ provider:'sportybet', code:S.code, keep:keep }) })
+      .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
+      .then(function(r) {
+        if (r.code !== 200) { busy(r.j && r.j.error || 'No gree split. Try again.'); return; }
+        busy('');
+        splitout.innerHTML = renderSplit(r.j.tickets || [], r.j.started || []);
+        show(splitout, true);
+      })
+      .catch(function(){ busy('Network wahala. Try again.'); });
+  });
+
+  document.getElementById('splitout').addEventListener('click', function(e) {
+    var b = e.target && e.target.closest ? e.target.closest('.copybtn') : null;
+    if (b && b.getAttribute('data-code')) {
+      try { navigator.clipboard.writeText(b.getAttribute('data-code')); b.textContent = 'Copied!'; setTimeout(function(){ b.textContent = 'Copy code'; }, 1500); } catch (err) {}
+    }
+  });
+
+  function sesc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
+  function renderSplit(tickets, started) {
+    var out = '<div class="card"><b>Split tickets · 3 codes</b><div class="muted" style="margin-top:6px">Split by how sharp each pick reads: sharpest legs book together, middle in the second, riskiest in the third, so one cut only takes its own small ticket down.</div></div>';
+    (tickets || []).forEach(function(t) {
+      if (!t.shareCode) {
+        out += '<div class="card"><b>' + sesc(t.label || 'Ticket') + '</b><div class="muted" style="margin-top:6px">' + sesc(t.error || 'SportyBet no gree mint this one — try again.') + '</div></div>';
+        return;
+      }
+      var rows = (t.legs || []).map(function(l) {
+        return '<div class="row" style="font-size:13px;color:#9fb0ba"><span>' + sesc(l.home) + ' v ' + sesc(l.away) + ' · ' + sesc(l.pick || '') + '</span><b style="color:#00e571">' + (l.odds ? Number(l.odds).toFixed(2) : '') + '</b></div>';
+      }).join('');
+      out += '<div class="card" style="border:1px solid rgba(0,229,113,.45)"><div class="row"><span class="chip">' + sesc(t.label || '') + '</span><b>' + (t.totalOdds ? Number(t.totalOdds).toFixed(2) + ' odds' : '') + '</b></div>' +
+        '<div style="margin:10px 0"><code style="font-size:22px;font-weight:900;color:#00e571;letter-spacing:4px">' + sesc(t.shareCode) + '</code></div>' +
+        '<div class="row"><button class="ghost copybtn" data-code="' + sesc(t.shareCode) + '">Copy code</button>' +
+        (t.shareURL ? '<a class="ghost" href="' + sesc(t.shareURL) + '" target="_blank" rel="noopener">Open on SportyBet</a>' : '') + '</div>' +
+        (rows ? '<div style="margin-top:8px">' + rows + '</div>' : '') + '</div>';
+    });
+    if ((started || []).length) out += '<div class="muted">' + started.length + ' game(s) already started stayed off the split.</div>';
+    return out;
+  }
 
   document.getElementById('sharecard').addEventListener('click', function() {
     var c = document.getElementById('newcode').textContent;

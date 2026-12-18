@@ -240,6 +240,18 @@ function slipLegProb(s){
  return Math.min(.99,Math.max(.02,prob));
 }
 
+function slipLegsForCode(){
+ return state.slip.filter(s=>{const parts=String(s.match||'').split(' vs ');return parts.length===2&&String(s.name||'');}).map(s=>{
+  const [home,away]=String(s.match).split(' vs ');
+  const ev=state.data?.events.find(x=>String(x.id)===String(s.eventId));
+  const ko=Math.round(Date.parse(ev&&ev.commence_time?ev.commence_time:'')/1000)||Number(s.kickoffSec)||0;
+  const sel=String(s.sel||''),n=String(s.name||'');
+  const pick=(sel===home||n===home)?'1':((sel==='Draw'||n==='Draw')?'2':((sel===away||n===away)?'3':'0'));
+  if(pick!=='0')return {home,away,pick,kickoff_ms:ko*1000};
+  const mkt=s.mkt||(sel&&n.endsWith(sel)?n.slice(0,n.length-(sel.length+3)):'');
+  return {home,away,market:mkt,selection:sel||n,kickoff_ms:ko*1000};
+ });
+}
 function slipCodeCard(){
  if(!state.slip.length)return '';
  const r=state.codegen&&state.codegen.result;
@@ -248,13 +260,30 @@ function slipCodeCard(){
  return `<div class="card" style="margin-top:12px">
  <h2 style="font-size:18px;font-weight:800;color:#fff;margin:0 0 8px">SportyBet <span class="gold">code</span></h2>
  <p class="small muted" style="margin:0 0 12px">Turns this slip into a real SportyBet booking code: load it in the SportyBet app or open it straight on SportyBet, then stake there.</p>
- <div class="row"><button class="btn" data-action="codegen">${state.codegen&&state.codegen.loading?'Creating…':r&&r.shareCode?'Create a new code':'Create code'}</button>${r&&r.shareCode?'<button class="btn secondary" data-action="copy-code">Copy code</button>':''}</div>
+ <div class="row"><button class="btn" data-action="codegen">${state.codegen&&state.codegen.loading?'Creating…':r&&r.shareCode?'Create a new code':'Create code'}</button>${r&&r.shareCode?'<button class="btn secondary" data-action="copy-code">Copy code</button>':''}</div>${state.slip.length>=3?'<div class="row" style="margin-top:8px"><button class="btn secondary" data-action="slip-split">'+(state.slipsplit&&state.slipsplit.loading?'Splitting…':'Split into 3 tickets')+'</button></div>':''}
  ${state.codegen&&state.codegen.loading?'<div class="footnote" style="margin-top:10px">Creating your code from live SportyBet prices…</div>':''}
  ${state.codegen&&state.codegen.error?`<div class="small gold" style="margin-top:10px">${esc(state.codegen.error)}</div>`:''}
  ${r&&r.shareCode?`<div style="margin-top:14px;padding:14px;border:2px solid var(--g);border-radius:14px;text-align:center;background:rgba(0,229,113,.08)"><div class="label green">SPORTYBET BOOKING CODE</div><div class="mono" style="font-size:30px;font-weight:900;color:var(--g);letter-spacing:5px;margin:8px 0;animation:codepulse 1.6s ease-in-out infinite">${esc(r.shareCode)}</div>${r.expiry?`<div class="small muted">Valid until ${esc(dateTime(r.expiry))}</div>`:''}</div>${legs?`<div style="margin-top:10px">${legs}</div>`:''}${r.unmapped&&r.unmapped.length?`<div class="small gold" style="margin-top:8px">${r.unmapped.length} pick${r.unmapped.length===1?'':'s'} not on SportyBet for that game yet (kept off the code): ${esc(r.unmapped.map(u=>u.pick+' ('+u.match+')').join(', '))}</div>`:''}${missing}${r.shareURL?`<a class="btn" style="display:inline-block;margin-top:12px;text-decoration:none" href="${esc(r.shareURL)}" target="_blank" rel="noopener">Open on SportyBet</a>`:''}<div class="share-actions" style="margin-top:12px"><button class="btn" data-action="slip-card-share">Share card</button><button class="btn secondary" data-action="slip-card-download">Download PNG</button></div>`:''}
- <div class="footnote" style="margin-top:10px">Every pick on this slip goes into the code when SportyBet offers that market for the game; anything SportyBet doesn't have yet stays on this slip only. Saved prices are indicative; SportyBet's own prices apply when the code loads.</div>
+ <div class="footnote" style="margin-top:10px">Every pick on this slip goes into the code when SportyBet offers that market for the game; anything SportyBet doesn't have yet stays on this slip only. Saved prices are indicative; SportyBet's own prices apply when the code loads.</div>${slipSplitHtml()}
  </div>`;
 }
+
+function slipSplitHtml(){
+ var sp=state.slipsplit;
+ if(!sp||sp.loading)return '';
+ if(sp.error)return '<div class="small gold" style="margin-top:10px">'+esc(sp.error)+'</div>';
+ var ts=sp.tickets||[];
+ if(!ts.length)return '';
+ var card=function(t){
+  if(!t.shareCode)return '<div style="margin-top:10px;padding:12px;border:1px solid #2a3a48;border-radius:12px"><b>'+esc(t.label||'Ticket')+'</b><div class="small gold" style="margin-top:6px">'+esc(t.error||'SportyBet no gree mint this one - try again.')+'</div></div>';
+  var legs=(t.legs||[]).map(function(l){return '<div class="row"><span class="small muted">'+esc(l.home)+' v '+esc(l.away)+' · '+esc(l.pick||'')+'</span><b class="mono gold">'+price(l.odds)+'</b></div>';}).join('');
+  return '<div style="margin-top:10px;padding:12px;border:2px solid var(--g);border-radius:12px;background:rgba(0,229,113,.06)"><div class="row"><span class="label green">'+esc(t.label||'')+'</span><b class="mono gold">'+(t.totalOdds?price(t.totalOdds)+' odds':'')+'</b></div><div class="mono" style="font-size:24px;font-weight:900;color:var(--g);letter-spacing:4px;margin:6px 0">'+esc(t.shareCode)+'</div><div class="row"><button class="btn secondary" data-action="copy-split" data-code="'+esc(t.shareCode)+'">Copy code</button>'+(t.shareURL?'<a class="btn secondary" style="text-decoration:none" href="'+esc(t.shareURL)+'" target="_blank" rel="noopener">Open on SportyBet</a>':'')+'</div>'+(legs?'<div style="margin-top:8px">'+legs+'</div>':'')+'</div>';
+ };
+ var out='<div style="margin-top:14px"><h2 style="font-size:16px;font-weight:800;color:#fff;margin:0 0 6px">Split tickets <span class="gold">· 3 codes</span></h2><p class="small muted" style="margin:0 0 4px">Split by how sharp each pick reads: sharpest legs book together, middle in the second, riskiest in the third, so one cut only takes its own small ticket down.</p>'+ts.map(card).join('');
+ if(sp.started&&sp.started.length)out+='<div class="small muted" style="margin-top:8px">'+sp.started.length+' game'+(sp.started.length===1?'':'s')+' already started stayed off the split.</div>';
+ return out+'</div>';
+}
+
 function slipCardCanvas(){
  if(!state.slip.length)return null;
  const withCode=!!(state.codegen&&state.codegen.result&&state.codegen.result.shareCode);
@@ -414,6 +443,8 @@ else if(action==='results-date'){state.tab='results';state.resultsFilter=value;r
   if(!ex)state.slip.push({eventId,name,sel:b.dataset.sel||'',price:Number(b.dataset.price)||0,book:b.dataset.book||'',updated:Number(b.dataset.updated)||0,match:b.dataset.match||'',kickoffSec:Number(b.dataset.kick)||0,mkt:b.dataset.mkt||''});
  }
  else if(action==='codegen'){
+  const legs=slipLegsForCode();
+  =='codegen'){
   const legs=state.slip.filter(s=>{const parts=String(s.match||'').split(' vs ');return parts.length===2&&String(s.name||'');}).map(s=>{
    const [home,away]=String(s.match).split(' vs ');
    const ev=state.data?.events.find(x=>String(x.id)===String(s.eventId));
@@ -428,6 +459,12 @@ else if(action==='results-date'){state.tab='results';state.resultsFilter=value;r
   else{state.codegen={loading:true};fetch(API_BASE+'/api/booking/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({picks:legs})}).then(r=>r.json()).then(d=>{state.codegen=d&&d.error?{error:d.error}:{result:d};render()}).catch(()=>{state.codegen={error:'Could not reach SportyBet through the site. Try again in a minute.'};render()});}
  }
  else if(action==='copy-code'&&state.codegen&&state.codegen.result&&state.codegen.result.shareCode){try{navigator.clipboard.writeText(state.codegen.result.shareCode)}catch(e){}}
+ else if(action==='slip-split'){
+  const legs=slipLegsForCode();
+  if(legs.length<3)state.slipsplit={error:'Split needs at least 3 games on the slip - add more games first.'};
+  else{state.slipsplit={loading:true};render();fetch(API_BASE+'/api/booking/split',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({picks:legs})}).then(r=>r.json()).then(d=>{state.slipsplit=d&&d.error?{error:d.error}:{tickets:(d&&d.tickets)||[],started:(d&&d.started)||[]};render()}).catch(()=>{state.slipsplit={error:'Could not reach the split. Try again in a minute.'};render()});}
+ }
+ else if(action==='copy-split'&&e.target&&e.target.dataset&&e.target.dataset.code){try{navigator.clipboard.writeText(e.target.dataset.code)}catch(err){}}
  else if(action==='slip-card-share'||action==='slip-card-download'){
   const canvas=slipCardCanvas();
   if(!canvas)return;
