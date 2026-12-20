@@ -270,8 +270,12 @@
 
   document.getElementById('split').addEventListener('click', function() {
     var keep = []; legs.forEach(function(l, i){ if (!l.started && l.checked) keep.push(i); });
-    if (keep.length < 3) { busy('Split needs at least 3 games wey never start.'); return; }
-    show(splitout, false); busy('Splitting into 3 tickets…');
+    var all = []; legs.forEach(function(l, i){ if (!l.started) all.push(i); });
+    if (keep.length < 3) {
+      if (all.length < 3) { busy('Split needs at least 3 games wey never start - you get ' + all.length + '.'); return; }
+      keep = all; // the weak-leg pre-cut leaves few ticked; split ranks every game wey never start
+    }
+    show(splitout, false); busy('Splitting ' + keep.length + ' games into 3 tickets…');
     fetch('https://sporty-backend-4bz5.onrender.com/api/booking/split', { method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ provider:'sportybet', code:S.code, keep:keep }) })
       .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
