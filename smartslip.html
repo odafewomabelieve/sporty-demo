@@ -42,6 +42,27 @@
   .weakest { background:#7f1d1d; color:#fff; }
   .medium { background:#9e6a03; color:#fff; }
   .started { background:#9e6a03; color:#fff; }
+
+  /* Split board: the 3 tickets sit side by side after a split */
+  .boardhead { display:flex; align-items:baseline; justify-content:space-between; margin:14px 0 10px; }
+  .boardhead b { font-size:18px; letter-spacing:.5px; }
+  .boardhead span { color:#8b949e; font-size:12px; }
+  .board { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  @media (max-width:660px) { .board { grid-template-columns:1fr; } }
+  .bkt { background:#10161d; border:1px solid rgba(0,229,113,.45); border-radius:14px; padding:12px; display:flex; flex-direction:column; min-width:0; }
+  .bkt .tier { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px; }
+  .bkt .tier b { font-size:12px; color:#e6edf3; letter-spacing:.4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bkt .odds { text-align:right; }
+  .bkt .odds small { display:block; color:#8b949e; font-size:10px; text-transform:uppercase; letter-spacing:.5px; }
+  .bkt .odds b { color:#00e571; font-size:17px; }
+  .bkt .legs { border-top:1px dashed rgba(0,229,113,.25); padding-top:8px; display:flex; flex-direction:column; gap:6px; flex:1; }
+  .bkt .leg { font-size:12px; line-height:1.35; color:#9fb0ba; }
+  .bkt .leg b { display:block; color:#e6edf3; font-size:12px; }
+  .bkt .code { margin:10px 0 8px; text-align:center; background:rgba(0,229,113,.08); border:1px dashed rgba(0,229,113,.35); border-radius:10px; padding:8px 4px; }
+  .bkt .code code { font-size:24px; font-weight:900; color:#00e571; letter-spacing:5px; }
+  .bkt .code small { display:block; color:#8b949e; font-size:10px; letter-spacing:1px; margin-top:2px; }
+  .bkt .acts { display:flex; gap:6px; }
+  .bkt .acts .ghost { flex:1; text-align:center; padding:7px 4px; font-size:12px; border-radius:9px; }
   .noscore { background:#30363d; color:#e6edf3; }
   .pv-value { background:#0e4429; color:#3fb950; border:1px solid #238636; }
   .pv-robbed { background:#490202; color:#f85149; border:1px solid #b62324; }
@@ -315,22 +336,31 @@
 
   function sesc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
   function renderSplit(tickets, started) {
-    var out = '<div class="card"><b>Split tickets · 3 codes</b><div class="muted" style="margin-top:6px">Split by how sharp each pick reads: sharpest legs book together, middle in the second, riskiest in the third, so one cut only takes its own small ticket down.</div></div>';
-    (tickets || []).forEach(function(t) {
+    var tier = ['SHARPEST','MIDDLE','RISKIEST'];
+    var out = '<div class="boardhead"><b>SPLIT BOARD</b><span>' + (tickets || []).length + ' tickets · split by sharpness</span></div>';
+    out += '<div class="board">';
+    (tickets || []).forEach(function(t, k) {
+      var n = k + 1;
       if (!t.shareCode) {
-        out += '<div class="card"><b>' + sesc(t.label || 'Ticket') + '</b><div class="muted" style="margin-top:6px">' + sesc(t.error || 'SportyBet no gree mint this one — try again.') + '</div></div>';
+        out += '<div class="bkt"><div class="tier"><b>TICKET ' + n + '</b></div><div class="muted" style="margin-top:6px">' + sesc(t.error || 'SportyBet no gree mint this one — try again.') + '</div></div>';
         return;
       }
       var rows = (t.legs || []).map(function(l) {
-        return '<div class="row" style="font-size:13px;color:#9fb0ba"><span>' + sesc(l.home) + ' v ' + sesc(l.away) + ' · ' + sesc(l.pick || '') + '</span><b style="color:#00e571">' + (l.odds ? Number(l.odds).toFixed(2) : '') + '</b></div>';
+        return '<div class="leg"><b>' + sesc(l.home) + ' v ' + sesc(l.away) + '</b>' + sesc(l.pick || '') + ' <span style="color:#00e571;font-weight:700">@' + (l.odds ? Number(l.odds).toFixed(2) : '') + '</span></div>';
       }).join('');
-      out += '<div class="card" style="border:1px solid rgba(0,229,113,.45)"><div class="row"><span class="chip">' + sesc(t.label || '') + '</span><b>' + (t.totalOdds ? Number(t.totalOdds).toFixed(2) + ' odds' : '') + '</b></div>' +
-        '<div style="margin:10px 0"><code style="font-size:22px;font-weight:900;color:#00e571;letter-spacing:4px">' + sesc(t.shareCode) + '</code></div>' +
-        '<div class="row"><button class="ghost copybtn" data-code="' + sesc(t.shareCode) + '">Copy code</button>' +
-        (t.shareURL ? '<a class="ghost" href="' + sesc(t.shareURL) + '" target="_blank" rel="noopener">Open on SportyBet</a>' : '') + '</div>' +
-        (rows ? '<div style="margin-top:8px">' + rows + '</div>' : '') + '</div>';
+      var tierName = (t.label || '').split('·').pop().trim();
+      if (!tierName) tierName = tier[k] || ('TICKET ' + n);
+      out += '<div class="bkt">'
+        + '<div class="tier"><b>TICKET ' + n + '</b><span class="chip">' + sesc(tierName) + '</span></div>'
+        + '<div class="odds"><small>total odds</small><b>' + (t.totalOdds ? Number(t.totalOdds).toFixed(2) : '') + '</b></div>'
+        + '<div class="legs">' + rows + '</div>'
+        + '<div class="code"><code>' + sesc(t.shareCode) + '</code><small>SPORTYBET CODE</small></div>'
+        + '<div class="acts"><button class="ghost copybtn" data-code="' + sesc(t.shareCode) + '">Copy code</button>'
+        + (t.shareURL ? '<a class="ghost" href="' + sesc(t.shareURL) + '" target="_blank" rel="noopener">Open</a>' : '')
+        + '</div></div>';
     });
-    if ((started || []).length) out += '<div class="muted">' + started.length + ' game(s) already started stayed off the split.</div>';
+    out += '</div>';
+    if ((started || []).length) out += '<div class="muted" style="margin-top:8px">' + started.length + ' game(s) already started stayed off the split.</div>';
     return out;
   }
 
