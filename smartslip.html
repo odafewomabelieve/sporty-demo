@@ -277,7 +277,7 @@
     }
     show(splitout, false);
     var goSplit = function(first) {
-      busy('Splitting ' + keep.length + ' games into 3 tickets… (can take up to 2 minutes, hang on)');
+      busy('Splitting ' + keep.length + ' games into 3 tickets… (this fit take a couple minutes, the page dey check back by imsef, no need to click again)');
       fetch('https://sporty-backend-4bz5.onrender.com/api/booking/split', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ provider:'sportybet', code:S.code, keep:keep }) })
         .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
