@@ -282,10 +282,10 @@
         .then(function(r){ return r.json(); })
         .then(function(j) {
           if (j && Array.isArray(j.tickets)) { busy(''); splitout.innerHTML = renderSplit(j.tickets, j.started || []); show(splitout, true); return; }
-          if (j && (j.status === 'running' || j.status === 'started') && tries < 90) { setTimeout(function(){ pollSplit(job, tries + 1); }, 4000); return; }
+          if (j && (j.status === 'running' || j.status === 'started') && tries < 240) { setTimeout(function(){ pollSplit(job, tries + 1); }, 1500); return; }
           busy((j && j.error) || 'Split no complete. Try again in a minute.');
         })
-        .catch(function(){ if (tries < 90) setTimeout(function(){ pollSplit(job, tries + 1); }, 4000); else busy('Could not reach the split. Try again in a minute.'); });
+        .catch(function(){ if (tries < 240) setTimeout(function(){ pollSplit(job, tries + 1); }, 1500); else busy('Could not reach the split. Try again in a minute.'); });
     };
     var goSplit = function(first) {
       busy('Splitting ' + keep.length + ' games into 3 tickets… (the page dey check back by imsef, no need to click again)');
