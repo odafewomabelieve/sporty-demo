@@ -276,16 +276,27 @@
       keep = all; // the weak-leg pre-cut leaves few ticked; split ranks every game wey never start
     }
     show(splitout, false);
+    var BASE = 'https://sporty-backend-4bz5.onrender.com';
+    var pollSplit = function(job, tries) {
+      fetch(BASE + '/api/booking/split-status?key=' + encodeURIComponent(job))
+        .then(function(r){ return r.json(); })
+        .then(function(j) {
+          if (j && Array.isArray(j.tickets)) { busy(''); splitout.innerHTML = renderSplit(j.tickets, j.started || []); show(splitout, true); return; }
+          if (j && (j.status === 'running' || j.status === 'started') && tries < 90) { setTimeout(function(){ pollSplit(job, tries + 1); }, 4000); return; }
+          busy((j && j.error) || 'Split no complete. Try again in a minute.');
+        })
+        .catch(function(){ if (tries < 90) setTimeout(function(){ pollSplit(job, tries + 1); }, 4000); else busy('Could not reach the split. Try again in a minute.'); });
+    };
     var goSplit = function(first) {
-      busy('Splitting ' + keep.length + ' games into 3 tickets… (this fit take a couple minutes, the page dey check back by imsef, no need to click again)');
-      fetch('https://sporty-backend-4bz5.onrender.com/api/booking/split', { method:'POST', headers:{'Content-Type':'application/json'},
+      busy('Splitting ' + keep.length + ' games into 3 tickets… (the page dey check back by imsef, no need to click again)');
+      fetch(BASE + '/api/booking/split', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ provider:'sportybet', code:S.code, keep:keep }) })
         .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
         .then(function(r) {
           if (r.code !== 200) { busy(r.j && r.j.error || 'No gree split. Try again.'); return; }
-          busy('');
-          splitout.innerHTML = renderSplit(r.j.tickets || [], r.j.started || []);
-          show(splitout, true);
+          if (r.j && r.j.job && (r.j.status === 'started' || r.j.status === 'running')) { pollSplit(r.j.job, 0); return; }
+          if (r.j && Array.isArray(r.j.tickets)) { busy(''); splitout.innerHTML = renderSplit(r.j.tickets, r.j.started || []); show(splitout, true); return; }
+          busy(r.j && r.j.error || 'Split no start. Try again in a minute.');
         })
         .catch(function(){
           if (first) { busy('Network hiccups - trying the split again…'); setTimeout(function(){ goSplit(false); }, 3000); }
