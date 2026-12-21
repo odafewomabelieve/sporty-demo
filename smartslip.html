@@ -275,17 +275,24 @@
       if (all.length < 3) { busy('Split needs at least 3 games wey never start - you get ' + all.length + '.'); return; }
       keep = all; // the weak-leg pre-cut leaves few ticked; split ranks every game wey never start
     }
-    show(splitout, false); busy('Splitting ' + keep.length + ' games into 3 tickets…');
-    fetch('https://sporty-backend-4bz5.onrender.com/api/booking/split', { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ provider:'sportybet', code:S.code, keep:keep }) })
-      .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
-      .then(function(r) {
-        if (r.code !== 200) { busy(r.j && r.j.error || 'No gree split. Try again.'); return; }
-        busy('');
-        splitout.innerHTML = renderSplit(r.j.tickets || [], r.j.started || []);
-        show(splitout, true);
-      })
-      .catch(function(){ busy('Network wahala. Try again.'); });
+    show(splitout, false);
+    var goSplit = function(first) {
+      busy('Splitting ' + keep.length + ' games into 3 tickets… (can take up to 2 minutes, hang on)');
+      fetch('https://sporty-backend-4bz5.onrender.com/api/booking/split', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ provider:'sportybet', code:S.code, keep:keep }) })
+        .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
+        .then(function(r) {
+          if (r.code !== 200) { busy(r.j && r.j.error || 'No gree split. Try again.'); return; }
+          busy('');
+          splitout.innerHTML = renderSplit(r.j.tickets || [], r.j.started || []);
+          show(splitout, true);
+        })
+        .catch(function(){
+          if (first) { busy('Network hiccups - trying the split again…'); setTimeout(function(){ goSplit(false); }, 3000); }
+          else { busy('Network wahala. Try again in a minute.'); }
+        });
+    };
+    goSplit(true);
   });
 
   document.getElementById('splitout').addEventListener('click', function(e) {
