@@ -25,9 +25,30 @@
     .share-preview-scroll{max-height:38vh;overflow:auto;background:#09121b;border-radius:8px;margin:12px 0 5px}.share-preview.daily-preview{width:100%;max-height:none;object-fit:initial;margin:0}
     .share-overlay{position:fixed;inset:0;z-index:100;background:#03070bdd;display:flex;align-items:center;justify-content:center;padding:16px}.share-dialog{width:min(560px,100%);max-height:90vh;overflow:auto;background:#111b28;border:1px solid #285d4c;border-radius:14px;padding:18px;box-shadow:0 20px 80px #0009}.share-preview{display:block;width:100%;max-height:40vh;object-fit:contain;background:#09121b;border-radius:8px;margin:12px 0}.share-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.share-note{color:#f5b623;font-size:12px;line-height:1.5;margin-top:10px}.share-close{font-size:20px;line-height:1;padding:4px 10px}
   .record-hero{text-align:center;padding:24px 16px}.record-rate{font-size:46px;font-weight:800;color:var(--g);line-height:1.1;margin:8px 0 2px}
-  </style>
+  
+/* Split board (Smart Slip tab): 3 tickets side by side after a split */
+.ssb-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 8px}
+.ssb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ssb-kt{background:var(--card2);border:1px solid rgba(0,229,113,.45);border-radius:14px;padding:12px;display:flex;flex-direction:column;min-width:0}
+.ssb-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}
+.ssb-top b{font-size:12px;color:#fff;letter-spacing:.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ssb-tier{flex-shrink:0;border:1px solid #39745f;border-radius:999px;padding:3px 8px;color:var(--g);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.ssb-odds{text-align:right;margin-bottom:8px}
+.ssb-odds small{display:block;color:var(--mut);font-size:10px;text-transform:uppercase;letter-spacing:.5px}
+.ssb-odds b{color:var(--g);font-size:17px}
+.ssb-legs{border-top:1px dashed rgba(0,229,113,.25);padding-top:8px;display:flex;flex-direction:column;gap:6px;flex:1}
+.ssb-leg{font-size:12px;line-height:1.35;color:var(--mut)}
+.ssb-leg b{display:block;color:#e8eef3;font-size:12px}
+.ssb-at{color:var(--g);font-weight:700}
+.ssb-code{margin:10px 0 8px;text-align:center;background:rgba(0,229,113,.08);border:1px dashed rgba(0,229,113,.35);border-radius:10px;padding:8px 4px}
+.ssb-code .mono{font-size:22px;font-weight:900;color:var(--g);letter-spacing:5px}
+.ssb-code small{display:block;color:var(--mut);font-size:10px;letter-spacing:1px;margin-top:2px;text-transform:uppercase}
+.ssb-acts{display:flex;gap:6px}
+.ssb-acts .btn{flex:1;text-align:center;padding:8px 4px;font-size:12px}
+@media(max-width:650px){.ssb-grid{grid-template-columns:1fr}}
+</style>
 </head>
-<body><main id="app" class="wrap" aria-live="polite"></main><nav class="nav" aria-label="Main navigation"><div class="nav-inner" id="nav"></div></nav><script src="app.js?v=35" defer></script><script src="nba.js?v=6" defer></script><script src="desk.js?v=44" defer></script><a href="smartslip.html" style="position:fixed;right:12px;bottom:64px;z-index:60;background:#0b1016;border:1px solid #00e571;color:#00e571;border-radius:999px;padding:8px 14px;font-weight:800;font-size:12px;text-decoration:none">Smart Slip →</a>
+<body><main id="app" class="wrap" aria-live="polite"></main><nav class="nav" aria-label="Main navigation"><div class="nav-inner" id="nav"></div></nav><script src="app.js?v=36" defer></script><script src="nba.js?v=6" defer></script><script src="desk.js?v=44" defer></script><a href="smartslip.html" style="position:fixed;right:12px;bottom:64px;z-index:60;background:#0b1016;border:1px solid #00e571;color:#00e571;border-radius:999px;padding:8px 14px;font-weight:800;font-size:12px;text-decoration:none">Smart Slip →</a>
   <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function () {}); }</script>
 </body>
 </html>

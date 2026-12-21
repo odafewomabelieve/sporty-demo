@@ -274,12 +274,22 @@ function slipSplitHtml(){
  if(sp.error)return '<div class="small gold" style="margin-top:10px">'+esc(sp.error)+'</div>';
  var ts=sp.tickets||[];
  if(!ts.length)return '';
- var card=function(t){
-  if(!t.shareCode)return '<div style="margin-top:10px;padding:12px;border:1px solid #2a3a48;border-radius:12px"><b>'+esc(t.label||'Ticket')+'</b><div class="small gold" style="margin-top:6px">'+esc(t.error||'SportyBet no gree mint this one - try again.')+'</div></div>';
-  var legs=(t.legs||[]).map(function(l){return '<div class="row"><span class="small muted">'+esc(l.home)+' v '+esc(l.away)+' · '+esc(l.pick||'')+'</span><b class="mono gold">'+price(l.odds)+'</b></div>';}).join('');
-  return '<div style="margin-top:10px;padding:12px;border:2px solid var(--g);border-radius:12px;background:rgba(0,229,113,.06)"><div class="row"><span class="label green">'+esc(t.label||'')+'</span><b class="mono gold">'+(t.totalOdds?price(t.totalOdds)+' odds':'')+'</b></div><div class="mono" style="font-size:24px;font-weight:900;color:var(--g);letter-spacing:4px;margin:6px 0">'+esc(t.shareCode)+'</div><div class="row"><button class="btn secondary" data-action="copy-split" data-code="'+esc(t.shareCode)+'">Copy code</button>'+(t.shareURL?'<a class="btn secondary" style="text-decoration:none" href="'+esc(t.shareURL)+'" target="_blank" rel="noopener">Open on SportyBet</a>':'')+'</div>'+(legs?'<div style="margin-top:8px">'+legs+'</div>':'')+'</div>';
+ var tiers=['SHARPEST','MIDDLE','RISKIEST'];
+ var card=function(t,k){
+  var n=k+1,tier=((t.label||'').split('\u00b7').pop()||'').trim()||tiers[k]||('TICKET '+n);
+  if(!t.shareCode)return '<div class="ssb-kt"><div class="ssb-top"><b>TICKET '+n+'</b></div><div class="small gold" style="margin-top:6px">'+esc(t.error||'SportyBet no gree mint this one - try again.')+'</div></div>';
+  var legs=(t.legs||[]).map(function(l){return '<div class="ssb-leg"><b>'+esc(l.home)+' v '+esc(l.away)+'</b>'+esc(l.pick||'')+' <span class="mono ssb-at">@'+price(l.odds)+'</span></div>';}).join('');
+  return '<div class="ssb-kt">'
+   +'<div class="ssb-top"><b>TICKET '+n+'</b><span class="ssb-tier">'+esc(tier)+'</span></div>'
+   +'<div class="ssb-odds"><small>TOTAL ODDS</small><b class="mono">'+(t.totalOdds?price(t.totalOdds):'')+'</b></div>'
+   +'<div class="ssb-legs">'+legs+'</div>'
+   +'<div class="ssb-code"><div class="mono">'+esc(t.shareCode)+'</div><small>SPORTYBET CODE</small></div>'
+   +'<div class="ssb-acts"><button class="btn secondary" data-action="copy-split" data-code="'+esc(t.shareCode)+'">Copy code</button>'
+   +(t.shareURL?'<a class="btn secondary" style="text-decoration:none" href="'+esc(t.shareURL)+'" target="_blank" rel="noopener">Open</a>':'')
+   +'</div></div>';
  };
- var out='<div style="margin-top:14px"><h2 style="font-size:16px;font-weight:800;color:#fff;margin:0 0 6px">Split tickets <span class="gold">· 3 codes</span></h2><p class="small muted" style="margin:0 0 4px">Split by how sharp each pick reads: sharpest legs book together, middle in the second, riskiest in the third, so one cut only takes its own small ticket down.</p>'+ts.map(card).join('');
+ var out='<div style="margin-top:14px"><div class="ssb-head"><h2 style="font-size:18px;font-weight:800;color:#fff;margin:0;letter-spacing:.5px">SPLIT BOARD</h2><span class="small muted">'+ts.length+' tickets \u00b7 split by sharpness</span></div>'
+  +'<div class="ssb-grid">'+ts.map(card).join('')+'</div>';
  if(sp.started&&sp.started.length)out+='<div class="small muted" style="margin-top:8px">'+sp.started.length+' game'+(sp.started.length===1?'':'s')+' already started stayed off the split.</div>';
  return out+'</div>';
 }
