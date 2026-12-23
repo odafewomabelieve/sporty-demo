@@ -305,7 +305,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 110px;color:var(--muted);
 })();
 </script>
 <script>
-(function(){function go(e){e.preventDefault();fetch("https://sporty-backend-4bz5.onrender.com/api/alert-pair").then(function(r){return r.json()}).then(function(d){if(d&&d.url){window.open(d.url,"_blank")}else{location.href="https://t.me/Sportydesk_alert_bot"}}).catch(function(){location.href="https://t.me/Sportydesk_alert_bot"})}
+(function(){function go(e){e.preventDefault();fetch((location.hostname.endsWith("github.io")||location.hostname===""?"https://sporty-backend-4bz5.onrender.com":"")+"/api/alert-pair").then(function(r){return r.json()}).then(function(d){if(d&&d.url){window.open(d.url,"_blank")}else{location.href="https://t.me/Sportydesk_alert_bot"}}).catch(function(){location.href="https://t.me/Sportydesk_alert_bot"})}
 var els=document.querySelectorAll(".tg-alerts-lnk");for(var i=0;i<els.length;i++)els[i].addEventListener("click",go);})();
 </script>
 </body>

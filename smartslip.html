@@ -153,6 +153,7 @@
 
 <script>
 (function () {
+  var BASE = (location.hostname.endsWith('github.io') || location.hostname === '') ? 'https://sporty-backend-4bz5.onrender.com' : '';
   var code = document.getElementById('code'), legsEl = document.getElementById('legs'),
       list = document.getElementById('leglist'), status = document.getElementById('status'),
       sum = document.getElementById('summary'), result = document.getElementById('result'),
@@ -242,7 +243,7 @@
     var c = code.value.trim().toUpperCase();
     if (!c) { busy('Enter the code first.'); return; }
     show(result, false); show(legsEl, false); busy('Loading the games…');
-    fetch('https://sporty-backend-4bz5.onrender.com/api/booking/analyze', { method:'POST', headers:{'Content-Type':'application/json'},
+    fetch(BASE + '/api/booking/analyze', { method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ provider:'sportybet', code:c }) })
       .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
       .then(function(r) {
@@ -268,7 +269,7 @@
     var keep = []; legs.forEach(function(l, i){ if (!l.started && l.checked) keep.push(i); });
     if (!keep.length) { busy('Pick at least one game.'); return; }
     show(result, false); busy('Building fresh code…');
-    fetch('https://sporty-backend-4bz5.onrender.com/api/booking/build', { method:'POST', headers:{'Content-Type':'application/json'},
+    fetch(BASE + '/api/booking/build', { method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ provider:'sportybet', code:S.code, keep:keep }) })
       .then(function(r){ return r.json().then(function(j){ return {code:r.status, j:j}; }); })
       .then(function(r) {
@@ -297,7 +298,6 @@
       keep = all; // the weak-leg pre-cut leaves few ticked; split ranks every game wey never start
     }
     show(splitout, false);
-    var BASE = 'https://sporty-backend-4bz5.onrender.com';
     var pollSplit = function(job, tries) {
       fetch(BASE + '/api/booking/split-status?key=' + encodeURIComponent(job))
         .then(function(r){ return r.json(); })
